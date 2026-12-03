@@ -1,10 +1,12 @@
 const $ = new Env('三国咸话签到');
 
 const HOSTS = ['https://wxforum.sanguosha.cn', 'https://api-xh.sanguosha.cn'];
-const SIGN_PATH = ['/api/user/signIn', '/sgxh/api/user/signIn'];
+const SIGN_HOME = '/user/sign/home?gameId=2';
+const SIGN_CHECKIN = '/user/sign/checkin';
+const API_FIRST = ['https://api-xh.sanguosha.cn', 'https://wxforum.sanguosha.cn'];
 const PROFILE_PATH = ['/api/profile', '/sgxh/api/profile'];
 
-const TASK_DEFAULT = { share: true, views: 3, claim: true, heat: true, shareTaskId: '1004', viewTaskId: '1003' };
+const TASK_DEFAULT = { share: true, views: 3, claim: true, heat: true, like: true };
 const STORE_KEY = 'sgx_xianhua_token_v1';
 const cfg = { notify: true, timeout: 15000 };
 
@@ -13,8 +15,6 @@ function storeRead() {
     let raw = null;
     if (typeof $persistentStore !== 'undefined' && $persistentStore) {
       raw = $persistentStore.read(STORE_KEY);
-    } else if (typeof $prefs !== 'undefined' && $prefs) {
-      raw = $prefs.valueForKey(STORE_KEY);
     }
     return raw ? JSON.parse(raw) : null;
   } catch (e) { return null; }
@@ -25,8 +25,6 @@ function storeWrite(obj) {
     const raw = JSON.stringify(obj);
     if (typeof $persistentStore !== 'undefined' && $persistentStore) {
       $persistentStore.write(raw, STORE_KEY);
-    } else if (typeof $prefs !== 'undefined' && $prefs) {
-      $prefs.setValueForKey(raw, STORE_KEY);
     }
   } catch (e) {}
 }
@@ -85,11 +83,12 @@ function parseArgs(raw) {
     const s = arg.trim();
     try { obj = JSON.parse(s); } catch (e) { obj = looseObj(s); }
   }
-  if (obj) out.auto = !(obj.auto === false || obj.auto === 'false' || obj.auto === 0 || obj.auto === '0');
+  if (obj) {
+    out.auto = !(obj.auto === false || obj.auto === 'false' || obj.auto === 0 || obj.auto === '0');
+  }
   return out;
 }
 
-// Loon 的 argument 常写成 {k:v} 这种非标准 JSON
 function looseObj(str) {
   const o = {};
   const body = String(str).replace(/^\s*\{/, '').replace(/\}\s*$/, '');
@@ -113,8 +112,8 @@ function http(method, url, headers, body) {
       'Content-Type': 'application/json',
       'App-System': 'weixin',
       'App-Code': '2',
-      'App-Version': '8.2.1',
-      'AppVersion-Code': '821',
+      'App-Version': '8.2.2',
+      'AppVersion-Code': '822',
       platform: 'weixin',
       'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) MicroMessenger/8.0.63',
     }, headers || {});
@@ -127,13 +126,6 @@ function http(method, url, headers, body) {
       };
       if (String(method).toUpperCase() === 'POST') $httpClient.post(Object.assign({ body }, opts), cb);
       else $httpClient.get(opts, cb);
-    } else if (typeof $task !== 'undefined' && $task) {
-      const opts = { url, headers: base, timeout: cfg.timeout };
-      const p = String(method).toUpperCase() === 'POST'
-        ? $task.fetch(Object.assign({ method: 'POST', body }, opts))
-        : $task.fetch(opts);
-      p.then((r) => finish(handleResp(r.statusCode, r.body)))
-        .catch((e) => finish({ ok: false, error: String(e), status: 0 }));
     } else if (typeof fetch === 'function') {
       fetch(url, { method, headers: base, body: String(method).toUpperCase() === 'POST' ? (body == null ? '' : body) : undefined })
         .then(async (r) => finish(handleResp(r.status, await r.text())))
@@ -178,6 +170,16 @@ function noteErr(r) {
   taskErr = 'HTTP ' + r.status + '／' + msg;
 }
 
+async function apiCall(method, path, headers, body) {
+  let last = null;
+  for (let i = 0; i < API_FIRST.length; i++) {
+    const r = await http(method, API_FIRST[i] + path, headers, body);
+    last = r;
+    if (r.ok && r.status !== 404 && r.json && (r.json.code === 0 || r.json.code === 1000)) return r;
+  }
+  return last;
+}
+
 async function taskCall(method, path, headers, body) {
   let last = null;
   for (let i = HOSTS.length - 1; i >= 0; i--) {
@@ -202,20 +204,59 @@ function readProfile(json) {
 }
 
 async function fetchTasks(headers) {
-  const r = await taskCall('GET', '/task/sgxh-task/taskList', headers);
+  const paths = ['/task/channel-task/taskList?channelId=2', '/task/sgxh-task/taskList'];
+  for (let i = 0; i < paths.length; i++) {
+    const r = await taskCall('GET', paths[i], headers);
+    const j = r && r.json;
+    if (j && (j.code === 0 || j.code === 1000) && Array.isArray(j.data) && j.data.length) return j.data;
+  }
+  return null;
+}
+
+function pickTask(list, kind) {
+  const arr = list || [];
+  if (kind === 'share') return arr.find((t) => /分享/.test(t.taskDesc || ''));
+  if (kind === 'view') return arr.find((t) => /浏览/.test(t.taskDesc || '') && !/累计/.test(t.taskDesc || ''));
+  if (kind === 'like') return arr.find((t) => /点赞/.test(t.taskDesc || '') && !/获赞/.test(t.taskDesc || ''));
+  return arr.find((t) => String(t.taskId) === String(kind));
+}
+
+function isSocial(t) {
+  return /获赞|发表|评论|关注/.test(t.taskDesc || '');
+}
+
+const REWARD_NAME = { 2: '咸豆', 9: '冒泡', 3: '热力' };
+
+function rewardText(task) {
+  const parts = [];
+  (task.rewardInfos || []).forEach((x) => {
+    const n = Number(x.amount) || 0;
+    if (n) parts.push(n + (REWARD_NAME[Number(x.type)] || ''));
+  });
+  return parts.join('+') || '无奖励';
+}
+
+async function feedPosts(headers, selfId) {
+  const r = await taskCall('POST', '/postings/list/v2', headers,
+    JSON.stringify({ page: 1, gameId: 2, pageSize: 20, labelId: 1, type: 1 }));
   const j = r && r.json;
-  if (!j || (j.code !== 0 && j.code !== 1000) || !Array.isArray(j.data)) return null;
-  return j.data;
+  if (!j || !Array.isArray(j.data)) return [];
+  const out = [];
+  j.data.forEach((x) => {
+    const vo = (x && x.postListVO) || {};
+    const pi = vo.postListInfo || {};
+    if (!pi.id) return;
+    if (pi.ifLike) return;
+    if (selfId && String(pi.userId) === String(selfId)) return;
+    out.push(pi.id);
+  });
+  return out;
 }
 
-function findTask(list, id) {
-  return (list || []).find((t) => String(t.taskId) === String(id));
-}
-
-function beanOf(task) {
-  let n = 0;
-  (task.rewardInfos || []).forEach((x) => { if (Number(x.type) === 2) n += Number(x.amount) || 0; });
-  return n;
+async function likeOnce(headers, postId) {
+  const r = await taskCall('POST', '/postings/sgxh/post/upvote', headers,
+    JSON.stringify({ postId, isUpvote: 1, gameId: 2 }));
+  return !!(r && r.ok && r.json && (r.json.code === 0 || r.json.code === 1000));
 }
 
 async function viewOnce(headers) {
@@ -223,12 +264,12 @@ async function viewOnce(headers) {
   return !!(r && r.ok && r.json && (r.json.code === 0 || r.json.code === 1000));
 }
 
-async function runTasks(headers, opts, logs) {
+async function runTasks(headers, opts, logs, acc) {
   let claimedBeans = 0;
   let claimedNames = [];
 
   if (opts.share) {
-    const cur = findTask(await fetchTasks(headers), opts.shareTaskId);
+    const cur = pickTask(await fetchTasks(headers), 'share');
     const done = cur && (Number(cur.progressStatus) === 1 || Number(cur.progressStatus) === 2 ||
       Number(cur.currentProgressValue) >= Number(cur.targetProgressValue));
     if (done) {
@@ -239,7 +280,7 @@ async function runTasks(headers, opts, logs) {
       if (!ok) {
         logs.push('分享任务：上报失败（' + taskErr + '）');
       } else {
-        const now = findTask(await fetchTasks(headers), opts.shareTaskId);
+        const now = pickTask(await fetchTasks(headers), 'share');
         const c = now ? Number(now.currentProgressValue) || 0 : 1;
         const t = now ? Number(now.targetProgressValue) || 1 : 1;
         logs.push(c >= t ? `分享任务：已完成（${c}/${t}）` : `分享任务：已上报（${c}/${t}）`);
@@ -248,69 +289,79 @@ async function runTasks(headers, opts, logs) {
   }
 
   if (opts.views > 0) {
-    const before = findTask(await fetchTasks(headers), opts.viewTaskId);
-    const target = before ? Number(before.targetProgressValue) || 3 : 3;
-    const cur = before ? Number(before.currentProgressValue) || 0 : 0;
-    const need = Math.max(0, Math.min(opts.views, target - cur));
-    let added = 0;
-    for (let i = 0; i < need; i++) {
-      if (await viewOnce(headers)) added++;
-      await wait(800);
-    }
-    if (need === 0) {
-      logs.push(`浏览任务：今日已满（${cur}/${target}）`);
+    const before = pickTask(await fetchTasks(headers), 'view');
+    if (before && (Number(before.progressStatus) === 1 || Number(before.progressStatus) === 2)) {
+      logs.push(`浏览任务：今日已完成（${before.currentProgressValue}/${before.targetProgressValue}）`);
     } else {
-      const after = findTask(await fetchTasks(headers), opts.viewTaskId);
-      const now = after ? Number(after.currentProgressValue) || 0 : cur + added;
+      let added = 0;
+      let done = false;
+      for (let i = 0; i < opts.views && !done; i++) {
+        if (await viewOnce(headers)) added++;
+        await wait(600);
+        const t = pickTask(await fetchTasks(headers), 'view');
+        if (t && Number(t.progressStatus) >= 1) done = true;
+      }
+      const after = pickTask(await fetchTasks(headers), 'view');
+      const now = after ? after.currentProgressValue : '?';
+      const tgt = after ? after.targetProgressValue : '?';
       if (added === 0) logs.push(`浏览任务：上报失败（${taskErr || '无响应'}）`);
-      else logs.push(`浏览任务：+${added} 次（${now}/${target}）`);
+      else logs.push(`浏览任务：+${added} 次（${now}/${tgt}${done ? '，已完成' : ''}）`);
+    }
+  }
+
+  if (opts.like) {
+    const lt = pickTask(await fetchTasks(headers), 'like');
+    if (!lt) {
+      logs.push('点赞任务：今日无此任务');
+    } else if (Number(lt.progressStatus) >= 1) {
+      logs.push(`点赞任务：今日已完成（${lt.currentProgressValue}/${lt.targetProgressValue}）`);
+    } else {
+      const need = Math.max(0, (Number(lt.targetProgressValue) || 5) - (Number(lt.currentProgressValue) || 0));
+      const ids = await feedPosts(headers, acc && acc.sub);
+      let done = 0;
+      for (let i = 0; i < ids.length && done < need; i++) {
+        if (await likeOnce(headers, ids[i])) done++;
+        await wait(600);
+      }
+      const after = pickTask(await fetchTasks(headers), 'like');
+      const now = after ? after.currentProgressValue : '?';
+      const tgt = after ? after.targetProgressValue : '?';
+      if (!ids.length) logs.push('点赞任务：没取到可赞的帖子');
+      else if (!done) logs.push(`点赞任务：上报失败（${taskErr || '无响应'}）`);
+      else logs.push(`点赞任务：+${done} 次（${now}/${tgt}）`);
     }
   }
 
   if (opts.heat) {
-    const pv = findTask(await fetchTasks(headers), '1006');
     const hp = await taskCall('GET', '/task/heatValue/progress', headers);
     const hd = hp && hp.json && hp.json.data;
-    const tot = hd ? parseFloat(hd.heatValue) || 0 : 0;
-
-    if (!pv) {
-      logs.push(`热力竹：读取任务失败（${taskErr || '无响应'}）`);
-    } else {
-      const st = Number(pv.progressStatus);
-      const prog = `${Number(pv.currentProgressValue) || 0}/${Number(pv.targetProgressValue) || 1}`;
-      if (st === 1 || st === 2) logs.push(`热力竹：本周已完成（${prog}，热力 ${tot}）`);
-      else logs.push(`热力竹：未完成（${prog}）— 需在小程序内手动打开一次热力竹页`);
-    }
-
     if (hd) {
       const hv = parseFloat(hd.heatValue) || 0;
       const ok = (hd.rewards || []).filter((r) => !r.received && Number(r.rewardType) === 1 &&
         parseFloat(r.heatThreshold) > 0 && parseFloat(r.heatThreshold) <= hv);
       for (let i = 0; i < ok.length; i++) {
-        // 参数名是 id；传 rewardId 会报「奖励id不能为空」
-        await taskCall('POST', '/task/heatValue/rewardReceive', headers, JSON.stringify({ id: ok[i].id, rewardType: 1 }));
+                await taskCall('POST', '/task/heatValue/rewardReceive', headers, JSON.stringify({ id: ok[i].id, rewardType: 1 }));
         claimedBeans += Number(ok[i].rewardContent) || 0;
         await wait(500);
       }
-      logs.push(ok.length ? `热力奖励：领取 ${ok.length} 档` : `热力奖励：暂无可领档位（热力 ${hv}）`);
+      if (ok.length) logs.push(`热力奖励：领取 ${ok.length} 档（热力 ${hv}）`);
     }
   }
 
-  // 1001 需真实点赞他人帖子，跳过
-  if (opts.claim) {
+    if (opts.claim) {
     const list = await fetchTasks(headers);
-    const claimable = (list || []).filter((t) => Number(t.progressStatus) === 1 && t.taskProgressId && String(t.taskId) !== '1001');
+    const claimable = (list || []).filter((t) => Number(t.progressStatus) === 1 && t.taskProgressId && !isSocial(t));
     for (let i = 0; i < claimable.length; i++) {
       const t = claimable[i];
       const r = await taskCall('POST', '/task/sgxh-task/getReward', headers, JSON.stringify({ taskProgressId: t.taskProgressId }));
       const j = r && r.json;
       if (j && (j.code === 0 || j.code === 1000)) {
-        claimedNames.push(t.taskDesc || String(t.taskId));
-        claimedBeans += beanOf(t);
+        claimedNames.push(`${t.taskDesc}(${rewardText(t)})`);
+        (t.rewardInfos || []).forEach((x) => { if (Number(x.type) === 2) claimedBeans += Number(x.amount) || 0; });
       }
       await wait(500);
     }
-    if (claimedNames.length) logs.push(`领取奖励：${claimedNames.join('、')}（+${claimedBeans} 咸豆）`);
+    if (claimedNames.length) logs.push(`领取奖励：${claimedNames.join('、')}`);
     else logs.push(list ? '领取奖励：暂无可领' : `领取奖励：读取任务失败（${taskErr || '无响应'}）`);
   }
 
@@ -358,6 +409,46 @@ function loadAccount(conf) {
   return { token: st.token, appCode: fixCode(st.appCode), sub: st.sub || jwtSub(st.token) };
 }
 
+async function doSign(headers, logs) {
+  const bind = await apiCall('GET', '/user/gameRoleInfo?gameId=2', headers);
+  if (bind && bind.json && (bind.json.code === 0 || bind.json.code === 1000) &&
+      bind.json.data && bind.json.data.isBind === false) {
+    logs.push('签到：已跳过（未绑定游戏角色）');
+    return;
+  }
+
+  const home = await apiCall('GET', SIGN_HOME, headers);
+  const hj = home && home.json;
+
+  if (hj && (hj.code === 0 || hj.code === 1000) && hj.data) {
+    if (hj.data.todaySigned) {
+      logs.push(`签到：今日已签到（周 ${hj.data.weekDays || 0} 天 / 月 ${hj.data.monthDays || 0} 天）`);
+      return;
+    }
+    const r = await apiCall('POST', SIGN_CHECKIN, headers, JSON.stringify({ gameId: 2 }));
+    const rj = r && r.json;
+    if (!r || !r.ok) { logs.push('签到失败：网络错误'); return; }
+    if (!rj) { logs.push('签到失败：响应异常'); return; }
+
+    const d = (rj.data && typeof rj.data === 'object') ? rj.data : {};
+    if (rj.code !== 0 && rj.code !== 1000) {
+      logs.push('签到失败：' + (rj.msg || rj.message || rj.data));
+      return;
+    }
+    if (d.bindGame === null || d.bindGame === false) {
+      logs.push('签到：已跳过（未绑定游戏角色）');
+      return;
+    }
+    if (Array.isArray(d.rewards) && d.rewards.length) {
+      const names = d.rewards.map((x) => `${x.rewardName || x.name || ''}${x.rewardNum || x.num || ''}`).join('、');
+      logs.push(`签到成功：${names}`);
+    } else {
+      logs.push('签到成功');
+    }
+    return;
+  }
+}
+
 async function runCron() {
   const conf = parseArgs();
   const acc = loadAccount(conf);
@@ -394,25 +485,9 @@ async function runCron() {
     const before = readProfile(pj);
     logs.push(`状态：${before.nick || '已登录'}${acc.sub ? '（' + acc.sub + '）' : ''}｜咸豆 ${before.coin != null ? before.coin : '?'}｜本月已签 ${before.signCount != null ? before.signCount : '?'} 天`);
 
-    if (before.isSign) {
-      logs.push('签到：今日已签到');
-    } else {
-      const r = await callWithFallback('POST', SIGN_PATH, headers, '');
-      const rj = r && r.json;
-      if (!r || !r.ok) {
-        logs.push('签到失败：网络错误');
-      } else if (!rj) {
-        logs.push('签到失败：响应异常');
-      } else if (rj.code === 0 || rj.code === 1000) {
-        const d = rj.data;
-        const num = d && !Array.isArray(d) && d.num != null ? d.num : null;
-        logs.push(num != null ? `签到成功：咸豆 +${num}` : '签到：今日已签过（幂等，不加豆）');
-      } else {
-        logs.push('签到失败：' + (rj.msg || rj.message || rj.data));
-      }
-    }
+    await doSign(headers, logs);
 
-    await runTasks(headers, conf.tasks, logs);
+    await runTasks(headers, conf.tasks, logs, acc);
 
     let coin = before.coin;
     const after = await callWithFallback('GET', PROFILE_PATH, headers);
@@ -429,15 +504,16 @@ async function runCron() {
 
 function finish(logs, conf, ok, coin, delta) {
   logs.forEach((l) => console.log(l));
-  console.log(ok ? '完成' : '失败');
+  console.log(ok ? '== 完成 ==' : '== 失败 ==');
 
   if (conf.notify && typeof $notification !== 'undefined' && $notification) {
     const head = logs.filter((l) => /^签到/.test(l))[0] || (ok ? '完成' : '失败');
-    const tasks = logs.filter((l) => /^(分享任务|浏览任务|热力竹|热力奖励|领取奖励|网络|响应|鉴权|异常)/.test(l));
+    const tasks = logs.filter((l) => /^(分享任务|浏览任务|点赞任务|热力奖励|领取奖励|网络|响应|鉴权|异常)/.test(l));
     const body = [head, ...tasks].join('\n');
-    const title = ok
-      ? (delta != null && delta > 0 ? `+${delta} 咸豆` : '已完成')
-      : '执行失败';
+    const failed = logs.some((l) => /失败/.test(l));
+    const title = !ok || failed
+      ? (delta != null && delta > 0 ? `部分失败（+${delta}）` : '未完成')
+      : (delta != null && delta > 0 ? `+${delta} 咸豆` : '已完成');
     $notification.post('三国咸话签到', title, body);
   }
   $.done();
