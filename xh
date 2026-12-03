@@ -1,7 +1,7 @@
 #!name = 三国杀社区签到
-#!desc = 每日签到 
+#!desc = 每日签到
 #!author = Ming
-#!icon =https://wenwen.wvw.pp.ua/uploads/20261203/5d4ba7cb53c0e897.jpg
+#!icon = https://wenwen.wvw.pp.ua/uploads/20261203/5d4ba7cb53c0e897.jpg
 #!loon_version = 3.5.1(983)
 #!date = 2026-12-03
 #!tag = 签到,工具
@@ -11,8 +11,8 @@ cron = input,"10 8 * * *",type=string,tag=签到时间
 auto = switch,true,type=boolean,tag=自动获取登录态,desc=开启后打开一次小程序即自动获取，无需任何手动填写
 
 [Script]
-request if ${url} ~= /^https?:\/\/(api-xh|wxforum)\.sanguosha\.cn\// then script("https://x0.at/DXU4.js", {${auto}}) with tag="获取Cookie", timeout=15
-cron ${cron} then script("https://x0.at/DXU4.js", {${auto}}) with tag="每日签到", timeout=180
+request if ${url} ~= /^https?:\/\/(api-xh|wxforum)\.sanguosha\.cn\// then script("https://raw.githubusercontent.com/xhujer/-/refs/heads/main/xh.js", {${auto}}) with tag="获取Cookie", timeout=15
+cron ${cron} then script("https://raw.githubusercontent.com/xhujer/-/refs/heads/main/xh.js", {${auto}}) with tag="每日签到", timeout=180
 
 [Mitm]
 hostname = %APPEND% api-xh.sanguosha.cn, wxforum.sanguosha.cn
