@@ -1,4 +1,4 @@
-const $ = new Env('三国咸话签到');
+const $ = new Env('三国杀社区签到');
 
 const HOSTS = ['https://wxforum.sanguosha.cn', 'https://api-xh.sanguosha.cn'];
 const SIGN_HOME = '/user/sign/home?gameId=2';
