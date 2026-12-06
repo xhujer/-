@@ -1,0 +1,10 @@
+# 学信网响应重写插件
+[MitM]
+hostname = *.chsi.com.cn
+
+[Rewrite]
+^https?://.*\.chsi\.com\.cn/.* response-body-replace-regex "rxrq":"(?:\\u[0-9a-fA-F]{4}\\u[0-9a-fA-F]{4}){11}" "rxrq":"2026年09月01日"
+^https?://.*\.chsi\.com\.cn/.* response-body-replace-regex "byrq":"(?:\\u[0-9a-fA-F]{4}\\u[0-9a-fA-F]{4}){11}" "byrq":"2030年06月30日"
+^https?://.*\.chsi\.com\.cn/.* response-body-replace-regex "xjzt":"[^"]*" "xjzt":"在籍（注册学籍）"
+^https?://.*\.chsi\.com\.cn/.* response-body-replace-regex "xz":"[^"]*" "xz":"4年"
+^https?://.*\.chsi\.com\.cn/.* response-body-replace-regex "yxmc":"[^"]*" "yxmc":"清华大学"
