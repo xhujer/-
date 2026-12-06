@@ -1,0 +1,100 @@
+#!name = 京东去广告与界面极致精简
+#!desc = Loon 版（移植自 Surge 模块 JDPure.sgmodule，作者 Hey-sayiwanna）。开关三项默认：顶栏保留「特价」开、保留「新品」关、我的保留钱包关；打开 https://pro.m.jd.com/jdpure/settings 可改（走 Loon 时由脚本本地返回设置页）。其余去广告常开。京东与京东外卖 App 均生效。需 Loon 3.1.7 及以上。
+#!author = Hey-sayiwanna / Minis
+#!icon = https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/1b/0c/5f/1b0c5f2d-0e1a-2c31-9d1a-0a1d8d0a7b1f/AppIcon-0-0-1x_U007emarketing-0-7-0-85-220.png/100x100bb.png
+#!system = iOS
+#!system_version = 15.0
+#!loon_version = 3.1.7
+#!tag = 去广告
+#!type = normal
+#!date = 2026-12-07
+
+[Rule]
+# 仅在已纳入 MitM 的核心 API 网关上阻断 443 上不走 TLS 的私有长连接；不可扩大到整个 jd.com，会误杀 h5.m / item.m / u.jd 等 155+ 正常子域
+AND,((DOMAIN,api.m.jd.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT-NO-DROP
+AND,((DOMAIN,beta-api.m.jd.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT-NO-DROP
+# 阻断 QUIC，防止核心网关绕过 MitM
+AND,((DOMAIN-SUFFIX,jd.com),(PROTOCOL,QUIC)),REJECT-NO-DROP
+AND,((DOMAIN-SUFFIX,jddj.com),(PROTOCOL,QUIC)),REJECT-NO-DROP
+AND,((DOMAIN-SUFFIX,360buyimg.com),(PROTOCOL,QUIC)),REJECT-NO-DROP
+AND,((DOMAIN-SUFFIX,360buy.com),(PROTOCOL,QUIC)),REJECT-NO-DROP
+AND,((DOMAIN-SUFFIX,3.cn),(PROTOCOL,QUIC)),REJECT-NO-DROP
+AND,((DOMAIN-SUFFIX,jdcloud.com),(PROTOCOL,QUIC)),REJECT-NO-DROP
+# 京东 HTTPDNS 与双栈解析，避免绕过 MitM
+DOMAIN,dns.jd.com,REJECT-NO-DROP
+DOMAIN,httpdns.jdcloud.com,REJECT-NO-DROP
+IP-CIDR,101.124.19.122/32,REJECT-NO-DROP,no-resolve
+IP-CIDR,103.224.222.208/32,REJECT-NO-DROP,no-resolve
+IP-CIDR,106.39.206.21/32,REJECT-NO-DROP,no-resolve
+IP-CIDR,106.39.206.25/32,REJECT-NO-DROP,no-resolve
+IP-CIDR,106.39.206.70/32,REJECT-NO-DROP,no-resolve
+IP-CIDR6,2402:db40:5100:1011::5/128,REJECT-NO-DROP,no-resolve
+URL-REGEX,^https?:\/\/dns\.jd\.com\/,REJECT-NO-DROP
+# 纯广告 DSP 投放、曝光追踪与诊断域名秒断（保留 kepler / du.jd.com / mapi.m.jd.com，微信与外部口令唤起不受影响）
+DOMAIN-SUFFIX,jddebug.com,REJECT-NO-DROP
+DOMAIN-SUFFIX,jzt.jd.com,REJECT-NO-DROP
+DOMAIN-SUFFIX,img-x.jd.com,REJECT-NO-DROP
+DOMAIN-SUFFIX,c-nfa.jd.com,REJECT-NO-DROP
+DOMAIN-SUFFIX,cm.jd.com,REJECT-NO-DROP
+DOMAIN-SUFFIX,ad.3.cn,REJECT-NO-DROP
+DOMAIN-SUFFIX,bdsp.x.jd.com,REJECT-NO-DROP
+DOMAIN-SUFFIX,bdsp-x.jd.com,REJECT-NO-DROP
+DOMAIN-SUFFIX,dsp-x.jd.com,REJECT-NO-DROP
+DOMAIN-SUFFIX,jd.c-ptsp.com.cn,REJECT-NO-DROP
+DOMAIN-SUFFIX,janapi.jd.com,REJECT-NO-DROP
+# 核心业务、外链跳转与图片 CDN 直连
+DOMAIN-SUFFIX,jd.com,DIRECT
+DOMAIN-SUFFIX,jddj.com,DIRECT
+DOMAIN-SUFFIX,360buyimg.com,DIRECT
+DOMAIN-SUFFIX,360buy.com,DIRECT
+DOMAIN-SUFFIX,3.cn,DIRECT
+DOMAIN-SUFFIX,jdpay.com,DIRECT
+DOMAIN-SUFFIX,300hu.com,DIRECT
+DOMAIN-SUFFIX,healthjd.com,DIRECT
+DOMAIN-SUFFIX,jkcsjd.com,DIRECT
+DOMAIN-SUFFIX,jingxi.com,DIRECT
+
+[Rewrite]
+# 剥离京东 16.2+ 网关的响应加密协商头，触发客户端回退标准明文（含 api-ai，防止密文导致脚本净化失效）
+^https?:\/\/(?:api\.m\.jd\.com|beta-api\.m\.jd\.com|api-ai\.jd\.com|color\.jddj\.com)\/ header-del j-e-c J-E-C
+^https?:\/\/(?:api\.m\.jd\.com|beta-api\.m\.jd\.com|api-ai\.jd\.com|color\.jddj\.com)\/ header-del j-e-h J-E-H
+# 服务器不要用字典压缩（content-encoding: dcb）回包，否则 Loon 解不开、脚本处理不到
+^https?:\/\/(?:api\.m\.jd\.com|beta-api\.m\.jd\.com|api-ai\.jd\.com|color\.jddj\.com)\/ header-del available-dictionary Available-Dictionary
+
+# —— 以下原为 Surge [Map Local]，Loon 用 mock-response-body 等价实现 ——
+# 商品曝光上报与广告点击计数本地回成功，不连网
+^https?:\/\/sh\.jd\.com\/j\/ mock-response-body data-type=json data={"code":"0","state":"1"} status-code=200
+^https?:\/\/ccc-x\.jd\.com\/dsp\/ mock-response-body data-type=json data={"state":"1"} status-code=200
+# 京东后台高频监控日志与链路追踪本地 0ms 秒回合法 JSON，省电防重试
+^https?:\/\/(?:mars\.jd\.com\/log\/|uranus\.jd\.com\/log\/|saturn\.jd\.com\/log\/|perf(?:-lite)?\.m\.jd\.com\/app_monitor\/|ex\.m\.jd\.com\/exception_monitor\/|cactus\.jd\.com\/behavior_report|h5speed\.m\.jd\.com\/(?:v\d+|event)\/|cltm\.jd\.com\/event\/|anti-sdk-report\.m\.jd\.com\/|dsap\.jd\.com\/api\/v\d+\/websdk\/report|mllog\.jd\.com\/|policy\.jd\.com\/m\/log\/|sgm-w\.jd\.com\/h5|talos-transfer\.jd\.com\/upload) mock-response-body data-type=json data={"code":0,"c":"0","errCode":"0"} status-code=200
+# 链路追踪 cfc_traces
+^https?:\/\/(?:(?:beta-)?api\.m\.jd\.com|api-ai\.jd\.com)\/client\.action\?(?:.*&)?functionId=cfc_traces(?:&|$) mock-response-body data-type=json data={"result":"请求成功","resultCode":"1"} status-code=200
+
+# 屏蔽刷视频「看视频赚现金」活动页、广告弹窗、引导气泡、秒送冷启动气泡与底栏视频角标
+^https?:\/\/pro\.m\.jd\.com\/mall\/active\/3LdUeBmbQLYm1FK7rnv7E2tLuNLS\/ mock-response-body data-type=html status-code=200
+^https?:\/\/(?:(?:beta-)?api\.m\.jd\.com|api-ai\.jd\.com)\/client\.action\?(?:.*&)?functionId=(?:queryPagePopWindow|babelGetGuideTips|getWidgetV\d+|stationPullService|pendant|videoRedPacket|hourOrder_entrance_bubble|discoverCorner\w*|bottomNavigationCorner\w*)(?:&|$) mock-response-body data-type=json data={"code":"0","subCode":"0","isShow":"0","msg":"success","result":{},"success":true} status-code=200
+# 底栏「待领取 X 元」「国补」轮播角标与「直播红包雨」气泡
+^https?:\/\/(?:(?:beta-)?api\.m\.jd\.com|api-ai\.jd\.com)\/client\.action\?(?:.*&)?functionId=cornerCarousel(?:&|$) mock-response-body data-type=json data={"code":"0","bizCode":"0","message":"success","data":{"cornerInfoList":[]}} status-code=200
+^https?:\/\/(?:(?:beta-)?api\.m\.jd\.com|api-ai\.jd\.com)\/client\.action\?(?:.*&)?functionId=getBubbleInfo(?:&|$) mock-response-body data-type=json data={"code":"0","result":[]} status-code=200
+
+# 消息页图标靠左用的 1×1 透明图（该地址京东上不存在，只在本地返回）
+^https?:\/\/storage\.360buyimg\.com\/jdpure\/blank\.png mock-response-body data-type=png mock-data-is-base64=true data=iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGBgAAAABQABeqhXUAAAAABJRU5ErkJggg== status-code=200
+
+# 屏蔽首页搜索框轮播推广词（搜索页 hotWords 不动，避免搜索卡住；uniformRecommend 承载 0.01 元红包商详页，绝不可清空）
+^https?:\/\/(?:(?:beta-)?api\.m\.jd\.com|api-ai\.jd\.com)\/client\.action\?(?:.*&)?functionId=searchBoxWord(?:&|$) mock-response-body data-type=json data={"code":"0","data":[],"list":[]} status-code=200
+^https?:\/\/color\.jddj\.com\/client\.action\?(?:.*&)?functionId=search_recommendRanking(?:&|$) mock-response-body data-type=json data={"code":"0","result":[]} status-code=200
+
+# 屏蔽底栏「最高减 15」动效角标与购物车右侧砸金蛋挂件
+^https?:\/\/storage\.jd\.com\/appcms\/\d+homeLabel\w*\.json mock-response-body data-type=json data={} status-code=200
+^https?:\/\/storage\.360buyimg\.com\/appcartsoa\/(?:client\/cart_egg_entry|datataro)\.json mock-response-body data-type=json data={} status-code=200
+
+[Script]
+# 核心：响应体净化（按 functionId 分发）。三个开关用 argument 传静态默认值，改开关见下方设置页
+http-response ^https?:\/\/(?:(?:beta-)?api\.m\.jd\.com|api-ai\.jd\.com|color\.jddj\.com)\/(?:client\.action|api)?\?(?:[^#]*&)?functionId=(?:basicConfig|start|welcomeHome|personinfoBusiness|myOrderInfo|deliverLayer|orderTrackBusiness|getTabHomeInfo|queryFloorDataForColor|hours_home|hours_feeds_\d+|hours_feeds_page|wmHome|dp\w*|dianping\w*|uniformRecommend\w*|payFinish\w*|getPayFinish\w*|queryMessages\w*|accountButtonV714|msgConfig|cart|qryAppBabelFloors|queryUpgradeMultiTab|myjdSetBusiness|jdDiscoveryFloorWithList|videoHb_newCustomerHbLayer|hotSearchTerms|wareBusiness|queryWechatDomainActivity_jsf)(?:&|$) script-path=https://raw.githubusercontent.com/Hey-sayiwanna/Surge-Modules/main/JDPure.v17.js, requires-body=true, max-size=2097152, timeout=8, argument="top_keep_tejia=1&top_keep_new=0&keep_wallet=0", tag=京东净化
+# H5 活动页：秒送「购物」页藏顶部两排图标；新品页只留商品流
+http-response ^https?:\/\/(?:pro|h5static)\.m\.jd\.com\/mall\/active\/(?:3qiRpDyYgnnYFbuzuTatBgbKdtFr|3ejBfFZtaQMQ4RYpBxHekmm9vyrs)\/ script-path=https://raw.githubusercontent.com/Hey-sayiwanna/Surge-Modules/main/JDPure.v17.js, requires-body=true, max-size=2097152, timeout=8, argument="top_keep_tejia=1&top_keep_new=0&keep_wallet=0", tag=京东H5净化
+# 本地开关页：访问 https://pro.m.jd.com/jdpure/settings 时脚本直接返回页面，不连京东；保存写进 Loon 本地存储 JDPure_settings，优先于上面的 argument
+http-request ^https?:\/\/pro\.m\.jd\.com\/jdpure\/ script-path=https://raw.githubusercontent.com/Hey-sayiwanna/Surge-Modules/main/JDPure.v17.js, requires-body=true, max-size=65536, timeout=10, argument="top_keep_tejia=1&top_keep_new=0&keep_wallet=0", tag=京东去广告设置
+
+[MitM]
+hostname = api.m.jd.com, beta-api.m.jd.com, api-ai.jd.com, color.jddj.com, pro.m.jd.com, h5static.m.jd.com, storage.jd.com, storage.360buyimg.com, mars.jd.com, sh.jd.com, ccc-x.jd.com, uranus.jd.com, saturn.jd.com, perf.m.jd.com, perf-lite.m.jd.com, ex.m.jd.com, cactus.jd.com, h5speed.m.jd.com, cltm.jd.com, anti-sdk-report.m.jd.com, dsap.jd.com, mllog.jd.com, policy.jd.com, sgm-w.jd.com, talos-transfer.jd.com
