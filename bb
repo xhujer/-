@@ -1,6 +1,6 @@
 #!name = BiliBili每日等级任务
 #!desc = 登录/观看/分享/投币
-#!icon = https://x0.at/TIqg.png
+#!icon = https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/8a/0f/7b/8a0f7b28-1dd2-3ffa-1920-bff9bbdd7bb0/AppIcon-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/512x512bb.jpg
 #!tag = B站,签到
 #!loon_version = 3.5.1(983)
 #!date = 2026-10-27
