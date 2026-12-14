@@ -1,0 +1,29 @@
+#!name = 统一梦时代−茄皇抢兑
+#!desc = 到点自动抢兑茄皇活动商品：复用快乐星球/茄皇插件(Tomato King V5)抓到的账号(QH)，开抢前预加密、到点连发
+#!author = Minis
+#!homepage = https://github.com/xhujer/-
+#!icon = https://farmgames.ioutu.cn/favicon.ico
+#!system = iOS,iPadOS
+#!system_version = 15
+#!loon_version = 3.5.1(983)
+#!date = 2026-12-14
+#!tag = 茄皇,抢兑
+#!type = normal
+
+[Argument]
+capture = switch,true,tag=自动获取账号,desc=开启后在微信打开一次茄皇活动页面，把 wid/openId 自动存到 QH（与签到插件共用同一个账号表）
+test = switch,false,tag=测试模式,desc=开启后定时触发只做一次「查商品列表 + 试兑一次」，用来验证登录和接口（抢兑时务必关掉）
+account = input,QH,type=string,tag=账号存储键,desc=从哪个键读取 wid#openId 账号表，默认 QH（与签到插件一致）
+product = input,6,type=number,tag=目标商品ID,desc=茄皇意式拌面五合一126g×5袋 的 productId=6（必须填；0 时脚本直接停止，不会兑换其他商品；测试模式日志里能看到列表）
+rounds = input,30,type=number,tag=每账号次数,desc=到点后每个账号最多发几次兑换请求（默认 30，约铺满开抢后 1.2 秒）
+rush_time = input,"",type=string,tag=开抢时间,desc=北京时间 HH:MM:SS；留空=运行后立刻开抢。填了就提前登录并等到该时刻
+advance = input,"0.2",type=string,tag=提前秒数,desc=比开抢时间早多少秒发出第一枪，默认 0.2；填 0=整点发
+debug = switch,true,tag=调试日志,desc=输出每次请求的返回码、耗时、库存
+
+[Script]
+request if ${url} ~= /^https:\/\/farmgames\.ioutu\.cn\// then script("https://tmpfiles.org/dl/1797266876.db9ed37fb73cd704/w1AyCUSG9269/quickrush.js", {${capture}, ${test}, ${account}, ${product}, ${rounds}, ${rush_time}, ${advance}, ${debug}}) with enable=${capture}, tag="茄皇账号自动获取", timeout=20, requires_body=true
+
+cron "0 57 9 * * *" then script("https://tmpfiles.org/dl/1797266876.db9ed37fb73cd704/w1AyCUSG9269/quickrush.js", {${capture}, ${test}, ${account}, ${product}, ${rounds}, ${rush_time}, ${advance}, ${debug}}) with enable=true, tag="茄皇抢兑·到点连发", timeout=600
+
+[Mitm]
+hostname = farmgames.ioutu.cn
