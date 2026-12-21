@@ -2,10 +2,10 @@ const SCRIPT_NAME = "小黑盒签到与任务";
 const STORAGE_KEY = "xhh_sign_accounts_v1";
 const API_BASE = "https://api.xiaoheihe.cn";
 const DATA_BASE = "https://data.xiaoheihe.cn";
-const HKEY_API = "https://hkey.qcciii.com/hkey";
 const PATH_TASK_LIST = "/task/list_v2/";
 const PATH_SIGN = "/task/sign_v3/sign";
 const PATH_SIGN_STATE = "/task/sign_v3/get_sign_state";
+const PATH_SIGN_LIST = "/task/sign_list/";
 const PATH_FEEDS = "/bbs/app/feeds";
 const PATH_GAME_RECOMMEND = "/game/all_recommend/v2";
 const PATH_GAME_COMMENTS = "/bbs/app/link/game/comments";
@@ -21,6 +21,7 @@ const WAITING_STATE = "waiting";
 const FINISH_STATE = "finish";
 const OK_STATE = "ok";
 const SHARE_TASK_SETTLE_MS = 2200;
+const SETTLE_RETRIES = 5;
 const GAME_REVIEW_CONTENT = "好玩推荐游戏体验非常好";
 const RUN_BUDGET_MS = 540 * 1000;
 const SIGN_ATTEMPTS = 2;
@@ -44,6 +45,447 @@ const APP_PROFILE = {
   device_info: "HBP-AL00"
 };
 
+
+const NATIVE_APP_VERSION = "1.3.398";
+const NATIVE_APP_BUILD = "1142";
+const NATIVE_SHADER_VERSION = "14";
+// 标准 SHA-512 常量（FIPS 180-4），用于 hkey 的标准 HMAC-SHA512
+const NATIVE_STD_K = [0x428a2f98d728ae22n, 0x7137449123ef65cdn, 0xb5c0fbcfec4d3b2fn, 0xe9b5dba58189dbbcn, 0x3956c25bf348b538n, 0x59f111f1b605d019n, 0x923f82a4af194f9bn, 0xab1c5ed5da6d8118n, 0xd807aa98a3030242n, 0x12835b0145706fben, 0x243185be4ee4b28cn, 0x550c7dc3d5ffb4e2n, 0x72be5d74f27b896fn, 0x80deb1fe3b1696b1n, 0x9bdc06a725c71235n, 0xc19bf174cf692694n, 0xe49b69c19ef14ad2n, 0xefbe4786384f25e3n, 0x0fc19dc68b8cd5b5n, 0x240ca1cc77ac9c65n, 0x2de92c6f592b0275n, 0x4a7484aa6ea6e483n, 0x5cb0a9dcbd41fbd4n, 0x76f988da831153b5n, 0x983e5152ee66dfabn, 0xa831c66d2db43210n, 0xb00327c898fb213fn, 0xbf597fc7beef0ee4n, 0xc6e00bf33da88fc2n, 0xd5a79147930aa725n, 0x06ca6351e003826fn, 0x142929670a0e6e70n, 0x27b70a8546d22ffcn, 0x2e1b21385c26c926n, 0x4d2c6dfc5ac42aedn, 0x53380d139d95b3dfn, 0x650a73548baf63den, 0x766a0abb3c77b2a8n, 0x81c2c92e47edaee6n, 0x92722c851482353bn, 0xa2bfe8a14cf10364n, 0xa81a664bbc423001n, 0xc24b8b70d0f89791n, 0xc76c51a30654be30n, 0xd192e819d6ef5218n, 0xd69906245565a910n, 0xf40e35855771202an, 0x106aa07032bbd1b8n, 0x19a4c116b8d2d0c8n, 0x1e376c085141ab53n, 0x2748774cdf8eeb99n, 0x34b0bcb5e19b48a8n, 0x391c0cb3c5c95a63n, 0x4ed8aa4ae3418acbn, 0x5b9cca4f7763e373n, 0x682e6ff3d6b2b8a3n, 0x748f82ee5defb2fcn, 0x78a5636f43172f60n, 0x84c87814a1f0ab72n, 0x8cc702081a6439ecn, 0x90befffa23631e28n, 0xa4506cebde82bde9n, 0xbef9a3f7b2c67915n, 0xc67178f2e372532bn, 0xca273eceea26619cn, 0xd186b8c721c0c207n, 0xeada7dd6cde0eb1en, 0xf57d4f7fee6ed178n, 0x06f067aa72176fban, 0x0a637dc5a2c898a6n, 0x113f9804bef90daen, 0x1b710b35131c471bn, 0x28db77f523047d84n, 0x32caab7b40c72493n, 0x3c9ebe0a15c9bebcn, 0x431d67c49c100d4cn, 0x4cc5d4becb3e42b6n, 0x597f299cfc657e2an, 0x5fcb6fab3ad6faecn, 0x6c44198c4a475817n];
+// 本地 App 原生变体 SHA-512 的常量（_rnd 用）
+const NATIVE_K = [0x428a2f98d728ae22n,
+  0x7137449123ef65cdn,
+  0xb5c0fbcfec4d3b2fn,
+  0xe9b5dba58189dbbcn,
+  0x3956c25bf348b538n,
+  0x59f111f1b605d019n,
+  0x923f82a4af194f9bn,
+  0xab1c5ed5da6d8118n,
+  0xd807aa98a3030242n,
+  0x12835b0145706fben,
+  0x243185be4ee4b28cn,
+  0x550c7dc3d5ffb4e2n,
+  0x72be5d74f27b896fn,
+  0x80deb1fe3b1696b1n,
+  0x9bdc06a725c71235n,
+  0xc19bf174cf692694n,
+  0xe49b69c19ef14ad2n,
+  0xefbe4786384f25e3n,
+  0xfc19dc68b8cd5b5n,
+  0x240ca1cc77ac9c65n,
+  0x2de92c6f592b0275n,
+  0x4a7484aa6ea6e483n,
+  0x5cb0a9dcbd41fbd4n,
+  0x76f988da831153b5n,
+  0x983e5152ee66dfabn,
+  0xa831c66d2db43210n,
+  0xb00327c898fb213fn,
+  0xbf597fc7beef0ee4n,
+  0xc6e00bf33da88fc2n,
+  0xd5a79147930aa725n,
+  0x6ca6351e003826fn,
+  0x142929670a0e6e70n,
+  0x27b70a8546d22ffcn,
+  0x2e1b21385c26c926n,
+  0x4d2c6dfc5ac42aedn,
+  0x53380d139d95b3dfn,
+  0x650a73548baf63den,
+  0x766a0abb3c77b2a8n,
+  0x81c2c92e47edaee6n,
+  0x92722c851482353bn,
+  0xa2bfe8a14cf10364n,
+  0xa81a664bbc423001n,
+  0xc24b8b70d0f89791n,
+  0xc76c51a30654be30n,
+  0xd192e819d6ef5218n,
+  0xd69906245565a910n,
+  0xf40e35855771202an,
+  0x106aa07032bbd1b8n,
+  0x19a4c116b8d2d0c8n,
+  0x1e376c085141ab53n,
+  0x2748774cdf8eeb99n,
+  0x34b0bcb5e19b48a8n,
+  0x391c0cb3c5c95a63n,
+  0x4ed8aa4ae3418acbn,
+  0x5b9cca4f7763e373n,
+  0x682e6ff3d6b2b8a3n,
+  0x748f82ee5defb2fcn,
+  0x78a5636f43172f60n,
+  0x84c87814a1f0ab72n,
+  0x8cc702081a6439ecn,
+  0x7ba0ea2d98160007n,
+  0x7eabf2d0c21f964an,
+  0x8dbe8d038b409545n,
+  0x90bb1721582e8285n,
+  0x99a2ad45936d4e61n,
+  0x9f86e289fe03e73an,
+  0xa84c4472faa9a82fn,
+  0xb3df34fce89e0532n,
+  0xb99bb8d7b173534fn,
+  0xbc76cbab1aea1f9cn,
+  0xc226a69a780f3cc3n,
+  0xd304f19aa233957dn,
+  0xde1be20a212129ddn,
+  0xe39bb43755141950n,
+  0xee84927cea48ddd2n,
+  0xf3edd2773c523b67n,
+  0xfbfdfe53a8d32f2an,
+  0xbee2c7ab77e9e25n,
+  0xe90181cf1b09e56n,
+  0x25f57204c725bed8n,];
+const NATIVE_MASK = (1n << 64n) - 1n;
+const NATIVE_IV = [
+  0x6a09e667f3bcc908n, 0xbb67ae8584caa73bn, 0x3c6ef372fe94f82bn, 0xa54ff53a5f1d36f1n,
+  0x510e527fade682d1n, 0x9b05688c2b3e6c1fn, 0x1f83d9abfb41bd6bn, 0x5be0cd19137e2179n,
+];
+const NATIVE_DAILY_ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const NATIVE_HKEY_KEY = "LFEJGJJOKCEHODNMNFIKKONFBKIHJFKB";
+
+function nativeRor(x, bits) {
+  bits = BigInt(bits);
+  return ((x >> bits) | (x << (64n - bits))) & NATIVE_MASK;
+}
+function nativeS0(x) { return nativeRor(x, 21) ^ nativeRor(x, 31) ^ nativeRor(x, 39); }
+function nativeS1(x) { return nativeRor(x, 14) ^ nativeRor(x, 18) ^ nativeRor(x, 41); }
+function nativeSig0(x) { return nativeRor(x, 1) ^ nativeRor(x, 8) ^ (x >> 7n); }
+function nativeSig1(x) { return nativeRor(x, 38) ^ nativeRor(x, 55) ^ (x >> 6n); }
+function nativeCh(x, y, z) { return (x & (y ^ z)) ^ y; }
+function nativeMaj(x, y, z) { return (x & (y | z)) | (y & z); }
+
+function utf8Bytes(text) {
+  const bytes = [];
+  for (let i = 0; i < text.length; i += 1) {
+    let code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        code = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
+        i += 1;
+      }
+    }
+    if (code < 0x80) bytes.push(code);
+    else if (code < 0x800) bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    else if (code < 0x10000) bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    else bytes.push(0xf0 | (code >> 18), 0x80 | ((code >> 12) & 0x3f), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+  }
+  return bytes;
+}
+
+function read64BE(bytes, offset) {
+  let value = 0n;
+  for (let i = 0; i < 8; i += 1) value = (value << 8n) | BigInt(bytes[offset + i] & 0xff);
+  return value;
+}
+
+function write64BE(bytes, offset, value) {
+  for (let i = 7; i >= 0; i -= 1) {
+    bytes[offset + i] = Number(value & 0xffn);
+    value >>= 8n;
+  }
+}
+
+function nativeStdSHA512(inputBytes) {
+  const length = inputBytes.length;
+  const size = Math.ceil((length + 1 + 16) / 128) * 128;
+  const padded = new Array(size).fill(0);
+  for (let i = 0; i < length; i += 1) padded[i] = inputBytes[i];
+  padded[length] = 0x80;
+  const bits = BigInt(length) * 8n;
+  write64BE(padded, size - 16, bits >> 64n);
+  write64BE(padded, size - 8, bits & NATIVE_MASK);
+  // standard SHA-512 IV and constants are same as IV above; standard uses standard K and standard rotate functions.
+  const state = NATIVE_IV.slice();
+  for (let offset = 0; offset < size; offset += 128) {
+    const W = new Array(80).fill(0n);
+    for (let i = 0; i < 16; i += 1) W[i] = read64BE(padded, offset + i * 8);
+    for (let i = 16; i < 80; i += 1) {
+      const w15 = W[i - 15], w2 = W[i - 2];
+      const s0 = nativeRor(w15, 1) ^ nativeRor(w15, 8) ^ (w15 >> 7n);
+      const s1 = nativeRor(w2, 19) ^ nativeRor(w2, 61) ^ (w2 >> 6n);
+      W[i] = (s1 + W[i - 7] + s0 + W[i - 16]) & NATIVE_MASK;
+    }
+    let a = state[0], b = state[1], c = state[2], d = state[3], e = state[4], f = state[5], g = state[6], h = state[7];
+    for (let i = 0; i < 80; i += 1) {
+      const S1 = nativeRor(e, 14) ^ nativeRor(e, 18) ^ nativeRor(e, 41);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + NATIVE_STD_K[i] + W[i]) & NATIVE_MASK;
+      const S0 = nativeRor(a, 28) ^ nativeRor(a, 34) ^ nativeRor(a, 39);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) & NATIVE_MASK;
+      h = g; g = f; f = e; e = (d + t1) & NATIVE_MASK;
+      d = c; c = b; b = a; a = (t1 + t2) & NATIVE_MASK;
+    }
+    const v = [a, b, c, d, e, f, g, h];
+    for (let i = 0; i < 8; i += 1) state[i] = (state[i] + v[i]) & NATIVE_MASK;
+  }
+  const out = new Array(64);
+  for (let i = 0; i < 8; i += 1) write64BE(out, i * 8, state[i]);
+  return out;
+}
+
+function nativeRealHmacSha512(keyText, dataText) {
+  let key = utf8Bytes(keyText);
+  if (key.length > 128) key = nativeStdSHA512(key);
+  const block = 128;
+  const ipad = new Array(block).fill(0x36);
+  const opad = new Array(block).fill(0x5c);
+  for (let i = 0; i < key.length; i += 1) { ipad[i] ^= key[i]; opad[i] ^= key[i]; }
+  return nativeStdSHA512(opad.concat(nativeStdSHA512(ipad.concat(utf8Bytes(dataText)))));
+}
+
+function nativeCustomSHA512(inputBytes) {
+  const length = inputBytes.length;
+  const size = Math.ceil((length + 1 + 16) / 128) * 128;
+  const padded = new Array(size).fill(0);
+  for (let i = 0; i < length; i += 1) padded[i] = inputBytes[i];
+  padded[length] = 0x80;
+  const bits = BigInt(length) * 8n;
+  write64BE(padded, size - 16, bits >> 64n);
+  write64BE(padded, size - 8, bits & NATIVE_MASK);
+  const state = NATIVE_IV.slice();
+  for (let offset = 0; offset < size; offset += 128) {
+    const W = new Array(80).fill(0n);
+    for (let i = 0; i < 16; i += 1) W[i] = read64BE(padded, offset + i * 8);
+    for (let i = 16; i < 80; i += 1) W[i] = (nativeSig1(W[i - 2]) + W[i - 7] + nativeSig0(W[i - 15]) + W[i - 16]) & NATIVE_MASK;
+    let a = state[0], b = state[1], c = state[2], d = state[3], e = state[4], f = state[5], g = state[6], h = state[7];
+    for (let i = 0; i < 80; i += 1) {
+      const t1 = (h + nativeS1(e) + nativeCh(e, f, g) + NATIVE_K[i] + W[i]) & NATIVE_MASK;
+      const t2 = (nativeS0(a) + nativeMaj(a, b, c)) & NATIVE_MASK;
+      h = g; g = f; f = e; e = (d + t1) & NATIVE_MASK;
+      d = c; c = b; b = a; a = (t1 + t2) & NATIVE_MASK;
+    }
+    const v = [a, b, c, d, e, f, g, h];
+    for (let i = 0; i < 8; i += 1) state[i] = (state[i] + v[i]) & NATIVE_MASK;
+  }
+  const out = new Array(64);
+  for (let i = 0; i < 8; i += 1) write64BE(out, i * 8, state[i]);
+  return out;
+}
+
+function nativeCustomHmacSHA512(keyBytes, dataBytes) {
+  let key = keyBytes.slice();
+  if (key.length > 128) key = nativeCustomSHA512(key);
+  const ipad = new Array(128).fill(0x52);
+  const opad = new Array(128).fill(0x6c);
+  for (let i = 0; i < key.length; i += 1) { ipad[i] ^= key[i]; opad[i] ^= key[i]; }
+  return nativeCustomSHA512(opad.concat(nativeCustomSHA512(ipad.concat(dataBytes))));
+}
+
+
+
+function nativeHashHex(bytes) {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 1) out += (bytes[i] & 0xff).toString(16).padStart(2, "0");
+  return out;
+}
+
+
+function nativeEE2(text) {
+  const bytes = utf8Bytes(text);
+  let nul = -1;
+  for (let i = 0; i < bytes.length; i += 1) { if (bytes[i] === 0) { nul = i; break; } }
+  const end = Math.min(127, nul < 0 ? bytes.length : nul);
+  const output = bytes.slice(0, end);
+  for (let i = 0; i < output.length; i += 1) {
+    const c = output[i];
+    const x = (c & 0x7f) ^ 0x37;
+    output[i] = ((x === 0 || (i + 1) % 3 === 0) ? (((c & 7) << 4) ^ 0x37) : x) & 0xff;
+  }
+  return output;
+}
+
+function nativeEE3(text) {
+  const output = nativeEE2(text);
+  for (let i = 0; i < output.length; i += 1) {
+    const c = output[i];
+    const x = (c & 0x7f) ^ 0x46;
+    output[i] = ((x === 0 || (i + 1) % 5 === 0) ? (((c & 31) << 2) ^ 0x46) : x) & 0xff;
+  }
+  return output;
+}
+
+function nativeUtcDateKey(timeSeconds) {
+  const date = new Date(Number(timeSeconds) * 1000);
+  return date.getUTCFullYear() * 10000 + (date.getUTCMonth() + 1) * 100 + date.getUTCDate();
+}
+
+function nativeDailyAlphabet(timeSeconds) {
+  const day = nativeUtcDateKey(timeSeconds);
+  let out = "";
+  for (let i = 0; i < 32; i += 1) out += NATIVE_DAILY_ALPHABET.charAt((day + 705 + i * 7) % 62);
+  return out;
+}
+
+function makeNativeNonce(timeSeconds) {
+  const alphabet = nativeDailyAlphabet(timeSeconds);
+  let out = "";
+  for (let i = 0; i < 32; i += 1) out += alphabet.charAt(Math.floor(Math.random() * 32));
+  return out;
+}
+
+function nativeReflectedCrc32(bytes, polynomial) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i += 1) {
+    crc ^= bytes[i];
+    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ ((crc & 1) ? polynomial : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function nativeHex(value) {
+  return (value >>> 0).toString(16).toUpperCase();
+}
+
+function nativeNormalizePath(path) {
+  return "/" + String(path).split("/").filter(Boolean).join("/") + "/";
+}
+
+
+function signNative(input) {
+  const digest = nativeRealHmacSha512(NATIVE_HKEY_KEY, input.path + input.time + input.debugInfo);
+  const hash = nativeCustomHmacSHA512(
+    nativeEE2(input.path + input.time),
+    nativeEE3(input.debugInfo + input.osVersion + input.version)
+  );
+  const hashHex = nativeHashHex(hash);
+  return {
+    _time: input.time,
+    nonce: makeNativeNonce(input.time),
+    hkey: nativeHex(nativeReflectedCrc32(digest, 0x88a4b5a0)),
+    _rnd: NATIVE_SHADER_VERSION + ":" + nativeHex(nativeReflectedCrc32(utf8Bytes(hashHex), 0xad350290))
+  };
+}
+
+function makeLocalAppSignature(account, path, timeSec) {
+  const profile = account.appProfile || {};
+  const signature = signNative({
+    path: nativeNormalizePath(path),
+    time: String(timeSec),
+    debugInfo: String(account.imei) + String(account.heyboxId),
+    osVersion: String(profile.os_version || APP_PROFILE.os_version),
+    version: NATIVE_APP_VERSION
+  });
+  return {
+    hkey: signature.hkey,
+    _rnd: signature._rnd,
+    version: NATIVE_APP_VERSION,
+    build: NATIVE_APP_BUILD,
+    time: String(timeSec),
+    nonce: signature.nonce
+  };
+}
+
+
+// ===== 报告加密（替代 hkey.qcciii.com mode=report）：gzip(存储块) + AES-128-CBC + RSA PKCS1(v1.5) + base64 =====
+const AES_SBOX = [0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16];
+function aesXtime(a){ return ((a << 1) ^ (a & 0x80 ? 0x1b : 0)) & 0xff; }
+function aesMul(a, b){ let r = 0; while (b) { if (b & 1) r ^= a; a = aesXtime(a); b >>= 1; } return r; }
+function aesExpandKey(key){
+  const w = new Array(176);
+  for (let i = 0; i < 16; i += 1) w[i] = key[i];
+  let rcon = 1;
+  for (let i = 16; i < 176; i += 4) {
+    let t = [w[i - 4], w[i - 3], w[i - 2], w[i - 1]];
+    if (i % 16 === 0) { t = [AES_SBOX[t[1]] ^ rcon, AES_SBOX[t[2]], AES_SBOX[t[3]], AES_SBOX[t[0]]]; rcon = aesXtime(rcon); }
+    w[i] = w[i - 16] ^ t[0]; w[i + 1] = w[i - 15] ^ t[1]; w[i + 2] = w[i - 14] ^ t[2]; w[i + 3] = w[i - 13] ^ t[3];
+  }
+  return w;
+}
+function aesEncryptBlock(block, w){
+  const s = block.slice();
+  for (let i = 0; i < 16; i += 1) s[i] ^= w[i];
+  for (let round = 1; round <= 10; round += 1) {
+    for (let i = 0; i < 16; i += 1) s[i] = AES_SBOX[s[i]];
+    let t = s[1]; s[1] = s[5]; s[5] = s[9]; s[9] = s[13]; s[13] = t;
+    t = s[2]; s[2] = s[10]; s[10] = t; t = s[6]; s[6] = s[14]; s[14] = t;
+    t = s[15]; s[15] = s[11]; s[11] = s[7]; s[7] = s[3]; s[3] = t;
+    if (round !== 10) {
+      for (let c = 0; c < 4; c += 1) {
+        const a = [s[c * 4], s[c * 4 + 1], s[c * 4 + 2], s[c * 4 + 3]];
+        s[c * 4] = aesMul(a[0], 2) ^ aesMul(a[1], 3) ^ a[2] ^ a[3];
+        s[c * 4 + 1] = a[0] ^ aesMul(a[1], 2) ^ aesMul(a[2], 3) ^ a[3];
+        s[c * 4 + 2] = a[0] ^ a[1] ^ aesMul(a[2], 2) ^ aesMul(a[3], 3);
+        s[c * 4 + 3] = aesMul(a[0], 3) ^ a[1] ^ a[2] ^ aesMul(a[3], 2);
+      }
+    }
+    for (let i = 0; i < 16; i += 1) s[i] ^= w[round * 16 + i];
+  }
+  return s;
+}
+function aesCbcEncryptPkcs7(keyBytes, ivBytes, data){
+  const w = aesExpandKey(keyBytes);
+  const pad = 16 - (data.length % 16);
+  const padded = data.concat(new Array(pad).fill(pad));
+  let prev = ivBytes.slice();
+  const out = [];
+  for (let i = 0; i < padded.length; i += 16) {
+    const blk = [];
+    for (let j = 0; j < 16; j += 1) blk.push(padded[i + j] ^ prev[j]);
+    const enc = aesEncryptBlock(blk, w);
+    for (let j = 0; j < 16; j += 1) out.push(enc[j]);
+    prev = enc;
+  }
+  return out;
+}
+const B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+function bytesToBase64(bytes){
+  let o = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i], b1 = bytes[i + 1], b2 = bytes[i + 2];
+    o += B64_CHARS.charAt(b0 >> 2);
+    o += B64_CHARS.charAt(((b0 & 3) << 4) | ((b1 || 0) >> 4));
+    o += i + 1 < bytes.length ? B64_CHARS.charAt(((b1 & 15) << 2) | ((b2 || 0) >> 6)) : "=";
+    o += i + 2 < bytes.length ? B64_CHARS.charAt(b2 & 63) : "=";
+  }
+  return o;
+}
+function reportCrc32(data){
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < data.length; i += 1) { c ^= data[i]; for (let k = 0; k < 8; k += 1) c = (c >>> 1) ^ ((c & 1) ? 0xEDB88320 : 0); }
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function gzipStored(data){
+  const out = [0x1f, 0x8b, 0x08, 0x00, 0, 0, 0, 0, 0x00, 0xff];
+  let pos = 0;
+  if (data.length === 0) { out.push(1, 0, 0, 0xff, 0xff); }
+  while (pos < data.length) {
+    const len = Math.min(65535, data.length - pos);
+    const last = pos + len >= data.length ? 1 : 0;
+    out.push(last, len & 0xff, (len >> 8) & 0xff, (~len) & 0xff, ((~len) >> 8) & 0xff);
+    for (let i = 0; i < len; i += 1) out.push(data[pos + i]);
+    pos += len;
+  }
+  const crc = reportCrc32(data);
+  out.push(crc & 0xff, (crc >>> 8) & 0xff, (crc >>> 16) & 0xff, (crc >>> 24) & 0xff);
+  out.push(data.length & 0xff, (data.length >>> 8) & 0xff, (data.length >>> 16) & 0xff, (data.length >>> 24) & 0xff);
+  return out;
+}
+const REPORT_RSA_N = 0xd98235700222938d9e799c6fa65baaf74d2538102bcd62a0cc212fdb8428f641a1f9188fca65bd93069f8206f523f522c59e6250d24cc7cc7a0664243cf157af09f7c5ec978f185f5c98a42aa2d95f4ca6d5e28c55e622f3ec9486e9bfd583b017b6b4e894db56b1af07881d2d23460295869094e5e6e14c4b792c50c121444fn;
+const REPORT_RSA_E = 0x10001n;
+const REPORT_IV = "abcdefghijklmnop";
+function bigModPow(base, exp, mod){ let r = 1n; base %= mod; while (exp > 0n) { if (exp & 1n) r = (r * base) % mod; base = (base * base) % mod; exp >>= 1n; } return r; }
+function rsaPkcs1Encrypt(aesKeyBytes){
+  const k = 128;
+  const psLen = k - 3 - aesKeyBytes.length;
+  const em = [0x00, 0x02];
+  for (let i = 0; i < psLen; i += 1) em.push(Math.floor(Math.random() * 255) + 1);
+  em.push(0x00);
+  for (let i = 0; i < aesKeyBytes.length; i += 1) em.push(aesKeyBytes[i]);
+  let m = 0n;
+  for (let i = 0; i < em.length; i += 1) m = (m << 8n) | BigInt(em[i]);
+  let c = bigModPow(m, REPORT_RSA_E, REPORT_RSA_N);
+  const out = new Array(k).fill(0);
+  for (let i = k - 1; i >= 0; i -= 1) { out[i] = Number(c & 0xffn); c >>= 8n; }
+  return out;
+}
+function encryptReportLocal(textPayload, timeSec){
+  const aesKeyHex = randomString(16).split("").map(() => "0123456789abcdef".charAt(Math.floor(Math.random() * 16))).join("");
+  const aesKey = utf8Bytes(aesKeyHex);
+  const payloadBytes = gzipStored(utf8Bytes(String(textPayload)));
+  const enc = aesCbcEncryptPkcs7(aesKey, utf8Bytes(REPORT_IV), payloadBytes);
+  const data = bytesToBase64(enc);
+  const key = bytesToBase64(rsaPkcs1Encrypt(aesKey));
+  return { data: data, key: key, sid: md5(key + String(timeSec)) + md5(data), time: String(timeSec) };
+}
 
 const WEB_SIGN_ALPHABET = "AB45STUVWZEFGJ6CH01D237IXYPQRKLMN89";
 const WEB_VERSION = "999.0.4";
@@ -658,82 +1100,33 @@ async function withRetry(action, handler, options) {
 }
 
 async function requestHkey(account, path, timeSec) {
-  return withRetry("GET hkey " + path, async () => {
-    const time = String(timeSec || Math.floor(Date.now() / 1000));
-    const payload = await getJsonRequest(
-      {
-        url:
-          HKEY_API +
-          "?" +
-          encodeQuery({
-            mode: "request",
-            path,
-            time,
-            imei: account.imei,
-            heybox_id: account.heyboxId,
-            os_version: APP_PROFILE.os_version
-          }),
-        headers: { "User-Agent": APP_UA, Accept: "application/json" },
-        "auto-cookie": false
-      },
-      "hkey请求"
-    );
-    if (payload && payload.status && toText(payload.status) !== OK_STATE) {
-      throw taggedError("hkey接口：" + apiFailureMessage(payload, "签名失败"), false);
-    }
-    const result = unwrapHkeyPayload(payload);
-    if (!result.hkey || !result.version || !/^\d+$/.test(toText(result.build))) {
-      throw new Error("hkey接口缺少 hkey/version/build");
-    }
-    return {
-      hkey: toText(result.hkey),
-      version: toText(result.version),
-      build: toText(result.build),
-      time
-    };
-  });
+  const time = String(timeSec || Math.floor(Date.now() / 1000));
+  const sig = makeLocalAppSignature(account, path, time);
+  return {
+    hkey: sig.hkey,
+    _rnd: sig._rnd,
+    nonce: sig.nonce,
+    version: sig.version,
+    build: sig.build,
+    time: sig.time
+  };
 }
 
 async function requestReportData(account, path, textPayload) {
-  return withRetry("POST hkey " + path, async () => {
-    const time = String(Math.floor(Date.now() / 1000));
-    const payload = await postJsonRequest(
-      {
-        url: HKEY_API,
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json"
-        },
-        body: JSON.stringify({
-          mode: "report",
-          path,
-          text: textPayload,
-          time,
-          imei: account.imei,
-          heybox_id: account.heyboxId,
-          os_version: APP_PROFILE.os_version
-        }),
-        "auto-cookie": false
-      },
-      "任务数据编码"
-    );
-    if (payload && payload.status && toText(payload.status) !== OK_STATE) {
-      throw taggedError("任务数据编码：" + apiFailureMessage(payload, "编码失败"), false);
-    }
-    const result = unwrapHkeyPayload(payload);
-    if (
-      !result.hkey ||
-      !result.version ||
-      !/^\d+$/.test(toText(result.build)) ||
-      !result.time ||
-      !result.data ||
-      !result.key ||
-      !result.sid
-    ) {
-      throw new Error("任务数据编码返回字段不完整");
-    }
-    return result;
-  });
+  const time = String(Math.floor(Date.now() / 1000));
+  const sig = makeLocalAppSignature(account, path, time);
+  const enc = encryptReportLocal(textPayload, time);
+  return {
+    hkey: sig.hkey,
+    _rnd: sig._rnd,
+    nonce: sig.nonce,
+    version: sig.version,
+    build: sig.build,
+    time: time,
+    data: enc.data,
+    key: enc.key,
+    sid: enc.sid
+  };
 }
 
 function appHeaders(account, hasBody) {
@@ -782,14 +1175,36 @@ function buildWebQuery(account, path, extraQuery) {
   );
 }
 
+function isWebHkeyRejected(payload) {
+  const msg = apiFailureMessage(payload, "");
+  return /非法请求|非法的请求|验证参数错误/.test(msg);
+}
+
+async function webGet(account, path, extraQuery, baseUrl) {
+  return await webRequest(account, path, extraQuery, baseUrl, null);
+}
+
 async function webRequest(account, path, extraQuery, baseUrl, bodyData) {
   const url =
     (baseUrl || API_BASE) + path + "?" + encodeQuery(buildWebQuery(account, path, extraQuery));
-  if (bodyData == null) {
-    return await getJsonRequest(
+  if (bodyData === undefined || bodyData === null) {
+    const first = await getJsonRequest(
       { url, headers: webHeaders(account, false), "auto-cookie": false },
       path
     );
+    if (isWebHkeyRejected(first)) {
+      console.log("[web签名] GET 被拒（" + apiFailureMessage(first, "非法请求") + "），改用 POST 重试 " + path);
+      return await postJsonRequest(
+        {
+          url: url,
+          headers: webHeaders(account, true),
+          body: encodeQuery({}),
+          "auto-cookie": false
+        },
+        path
+      );
+    }
+    return first;
   }
   return await postJsonRequest(
     {
@@ -813,8 +1228,9 @@ function buildSignedQuery(account, signature, extraQuery) {
       heybox_id: account.heyboxId,
       imei: account.imei,
       device_info: APP_PROFILE.device_info,
-      nonce: randomString(32),
+      nonce: toText(signature.nonce || "") || randomString(32),
       hkey: signature.hkey,
+      _rnd: toText(signature._rnd || signature.rnd || ""),
       os_type: APP_PROFILE.os_type,
       x_os_type: APP_PROFILE.x_os_type,
       x_client_type: APP_PROFILE.x_client_type,
@@ -838,17 +1254,35 @@ function readRetry(action, handler) {
   });
 }
 
+function isAppSignatureRejected(payload) {
+  const msg = apiFailureMessage(payload, "");
+  return /非法请求|非法的请求|验证参数错误/.test(msg);
+}
+
 async function appGet(account, path, extraQuery, baseUrl) {
   const payload = await readRetry(path, async () => {
-    const signature = await requestHkey(account, path);
+    let signature;
+    try {
+      signature = await requestHkey(account, path);
+    } catch (error) {
+      console.log("[app签名] 本地签名失败（" + sanitize(String(error.message || error).split("\n")[0]) + "），改用 web 签名 " + path);
+      return null;
+    }
     const url = buildAppUrl(account, baseUrl, path, signature, extraQuery);
-    return await getJsonRequest(
+    const res = await getJsonRequest(
       { url, headers: appHeaders(account, false), "auto-cookie": false },
       path
     );
+    if (isAppSignatureRejected(res)) {
+      console.log("[app签名] 被服务端拒绝（" + apiFailureMessage(res, "非法请求") + "），改用 web 签名 " + path);
+      return null;
+    }
+    return res;
   });
+  if (payload == null) return await webGet(account, path, extraQuery, baseUrl);
   return payload;
 }
+
 
 function buildAppUrl(account, baseUrl, path, signature, extraQuery) {
   return (
@@ -860,18 +1294,27 @@ function buildAppUrl(account, baseUrl, path, signature, extraQuery) {
 }
 
 async function appPostForm(account, path, extraQuery, bodyData, baseUrl) {
-  const signature = await requestHkey(account, path);
-  const url = buildAppUrl(account, baseUrl, path, signature, extraQuery);
-  const payload = await postJsonRequest(
-    {
-      url,
-      headers: appHeaders(account, true),
-      body: encodeQuery(bodyData || {}),
-      "auto-cookie": false
-    },
-    path
-  );
-  return payload;
+  let signature = null;
+  try {
+    signature = await requestHkey(account, path);
+  } catch (error) {
+    signature = null;
+  }
+  if (signature) {
+    const url = buildAppUrl(account, baseUrl, path, signature, extraQuery);
+    const payload = await postJsonRequest(
+      {
+        url,
+        headers: appHeaders(account, true),
+        body: encodeQuery(bodyData || {}),
+        "auto-cookie": false
+      },
+      path
+    );
+    if (!isAppSignatureRejected(payload)) return payload;
+    console.log("[app签名] POST 被服务端拒绝（" + apiFailureMessage(payload, "非法请求") + "），改用 web 签名 " + path);
+  }
+  return await webPostForm(account, path, bodyData || {}, extraQuery, baseUrl || API_BASE);
 }
 
 async function postEncryptedForm(account, path, textPayload, extraQuery, baseUrl) {
@@ -1083,15 +1526,19 @@ async function sendShareEvents(account, source, extra) {
 }
 
 async function settleTask(account, task, detail) {
-  await sleep(SHARE_TASK_SETTLE_MS);
-  const snapshot = await fetchSnapshot(account);
-  const after = findTask(snapshot, taskKey(task));
-  if (after && after.state === FINISH_STATE) {
-    return {
-      ok: true,
-      message: task.title + "完成" + (detail ? " " + detail : ""),
-      snapshot
-    };
+  let snapshot = null;
+  let after = null;
+  for (let i = 0; i < SETTLE_RETRIES; i += 1) {
+    await sleep(i === 0 ? SHARE_TASK_SETTLE_MS : SHARE_TASK_SETTLE_MS * 2);
+    snapshot = await fetchSnapshot(account);
+    after = findTask(snapshot, taskKey(task));
+    if (after && after.state === FINISH_STATE) {
+      return {
+        ok: true,
+        message: task.title + "完成" + (detail ? " " + detail : ""),
+        snapshot
+      };
+    }
   }
   return { ok: false, message: "仍为待完成", snapshot };
 }
@@ -1148,6 +1595,42 @@ async function readSignState(account) {
   };
 }
 
+function localDateKey(tsSec) {
+  const shifted = new Date((Number(tsSec) + 8 * 3600) * 1000);
+  return shifted.getUTCFullYear() + "-" + String(shifted.getUTCMonth() + 1).padStart(2, "0") + "-" + String(shifted.getUTCDate()).padStart(2, "0");
+}
+
+async function readSignList(account) {
+  const payload = await webGet(account, PATH_SIGN_LIST);
+  requireOk(payload, "签到日历");
+  const list = payload && payload.result && Array.isArray(payload.result.sign_list) ? payload.result.sign_list : [];
+  let todaySigned = null;
+  let today = null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  for (let i = 0; i < list.length; i += 1) {
+    const ts = Number(list[i] && list[i].date);
+    if (!ts) continue;
+    const diff = Math.floor((ts - nowSec) / 86400);
+    if (diff === 0 || localDateKey(ts) === localDateKey(nowSec)) {
+      today = list[i];
+      todaySigned = !!list[i].is_sign;
+      break;
+    }
+  }
+  if (todaySigned == null && list.length) {
+    const lastTs = Number(list[list.length - 1] && list[list.length - 1].date);
+    if (lastTs && Math.abs(lastTs - nowSec) < 2 * 86400) {
+      today = list[list.length - 1];
+      todaySigned = !!today.is_sign;
+    }
+  }
+  return {
+    todaySigned: todaySigned,
+    raw: shortPayload(payload),
+    payload
+  };
+}
+
 function signWaitBudget(options) {
   const wanted = Number(options && options.signWait);
   const seconds = Number.isFinite(wanted) && wanted > 0 ? wanted : SIGN_WAIT_DEFAULT_SEC;
@@ -1183,10 +1666,21 @@ async function executeSign(account, options) {
   const budget = signWaitBudget(options);
   const half = Math.round(budget / 2);
   let last = null;
+  let webOnly = false;
   try {
     last = await readSignState(account);
+    if (last && last.status !== OK_STATE && isAppSignatureRejected(last) ) {
+      webOnly = true;
+    }
   } catch (error) {
     console.log("[签到预查] 失败：" + String(error.message || error));
+  }
+  if (last && /非法请求|非法的请求|验证参数错误/.test(last.message || "")) {
+    webOnly = true;
+    const cal = await readSignList(account);
+    if (cal.todaySigned === true) {
+      return { ok: true, already: true, webOnly: true, state: last, message: "今日已签到（web 签到日历）" };
+    }
   }
   if (last) {
     if (last.status === OK_STATE && isSignedState(last.state) && hasSignEvidence(last)) {
@@ -1202,6 +1696,9 @@ async function executeSign(account, options) {
     }
   }
 
+  if (webOnly) {
+    return await executeSignWeb(account);
+  }
   for (let attempt = 1; attempt <= SIGN_ATTEMPTS; attempt += 1) {
     let payload = null;
     try {
@@ -1209,6 +1706,9 @@ async function executeSign(account, options) {
     } catch (error) {
       if (attempt < SIGN_ATTEMPTS) await sleep(SIGN_RETRY_DELAY_MS);
       continue;
+    }
+    if (payload && /非法请求|非法的请求|验证参数错误/.test(toText(payload.msg || payload.message))) {
+      return await executeSignWeb(account);
     }
     const result =
       payload && payload.result && typeof payload.result === "object" ? payload.result : {};
@@ -1248,6 +1748,33 @@ async function executeSign(account, options) {
     state: last,
     message:
       "已提交但服务器未确认（返回 " + ((last && (last.state || last.message)) || "未知状态") + "）"
+  };
+}
+
+async function executeSignWeb(account) {
+  console.log("[签到] get_sign_state/sign 的 App 签名被服务端拒绝，走 web 通道（sign_list 判定）");
+  let cal = await readSignList(account);
+  if (cal.todaySigned === true) {
+    return { ok: true, already: true, webOnly: true, message: "今日已签到（web 签到日历）" };
+  }
+  const payload = await webPostForm(account, PATH_SIGN, {}, undefined, API_BASE);
+  const msg = apiFailureMessage(payload, "");
+  if (isLoginExpired(payload && payload.status, msg)) return { ok: false, expired: true, message: LOGIN_EXPIRED_HINT };
+  const result = payload && payload.result && typeof payload.result === "object" ? payload.result : {};
+  const st = toText(result.state || result.sign_state);
+  console.log("[签到][web] sign 返回 status=" + toText(payload && payload.status) + " state=" + st + " msg=" + msg);
+  if (toText(payload && payload.status) === OK_STATE) {
+    await sleep(2000);
+    cal = await readSignList(account);
+    if (cal.todaySigned === true) {
+      const detail = signDetailText({ coin: toText(result.sign_in_coin), exp: toText(result.sign_in_exp), streak: toText(result.sign_in_streak) });
+      return { ok: true, webOnly: true, message: detail ? "签到成功 " + detail : "签到成功（web 签到日历已确认）" };
+    }
+  }
+  return {
+    ok: false,
+    webOnly: true,
+    message: "web 签到未确认（sign：" + (toText(payload && payload.status) || "无响应") + "/" + (st || msg || "空") + "）"
   };
 }
 
@@ -1704,6 +2231,13 @@ if (typeof module !== "undefined" && module.exports) {
     buildWebQuery,
     webHeaders,
     webPostForm,
+    webGet,
+    readSignList,
+    isWebHkeyRejected,
+    executeSignWeb,
+    makeLocalAppSignature,
+    signNative,
+    encryptReportLocal,
     makeWebHkey,
     makeWebSignature,
     WEB_VERSION,
