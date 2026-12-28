@@ -10,7 +10,7 @@
 
 cronInput = input,"15 7 * * *",tag=签到时间
 
-cookieCapture = switch,true,tag=获取Cookie,desc=默认开启，打开小程序自动记录账号，抓完可关闭
+cookieCapture = switch,true,tag=获取Cookie,desc=打开小程序自动记录账号，抓完可关闭
 
 [Script]
 
