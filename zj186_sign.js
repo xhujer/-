@@ -31,7 +31,9 @@ async function capture() {
   u.replace(/[?&]([^=]+)=([^&]*)/g, (m, k, v) => { try { q[decodeURIComponent(k)] = decodeURIComponent(v); } catch (e) {} });
   const h = $request.headers || {};
   const b = String($request.body || '');
-  const list = loadAll();
+  const tk0 = String(q.access_token || h.access_token || '').trim();
+  if (!/^[0-9a-f]{16,64}$/i.test(tk0)) { $done({}); return; }
+  const list = loadAll().filter(x => x.token);
   const oid0 = String(q.open_id || h.open_id || '').trim();
   const ph0 = q.userNumber || q.userNumberEnc || q.mobile || q.phone || q.userMobile || '';
   let a = list.find(x => (oid0 && x.openid === oid0) || (/^1\d{10}$/.test(ph0) && x.phone === ph0));
@@ -53,7 +55,7 @@ async function capture() {
     a.ts = Date.now();
     saveAll(list);
     log('浙江联通\n已记录账号 ' + (mask(a.phone) || '') + '\n每天自动签到（通通能量站）');
-    if (!a.notified || a.notified !== a.token) { a.notified = a.token; saveAll(list); $notification.post('浙江联通', '已记录账号 ' + (mask(a.phone) || ''), '每天自动签到（通通能量站）'); }
+    if (a.phone && a.notified !== a.phone) { a.notified = a.phone; saveAll(list); $notification.post('浙江联通', '已记录账号 ' + mask(a.phone), '每天自动签到（通通能量站）'); }
   }
   $done({});
 }
