@@ -7092,8 +7092,8 @@ function capture(){
   if(appM)a.appId=appM[1];
   if(phoneM)a.mobile=phoneM[1];
   saveAccounts(list);
-  if(isNew||a.notified!==a.token){
-    a.notified=a.token;saveAccounts(list);
+  if(isNew&&a.mobile){
+    a.notified=a.mobile;saveAccounts(list);
     const msg='已记录账号 '+(a.mobile?maskPhone(a.mobile):'')+'（共'+list.length+'个）';
     log('中国联通\n'+msg+'\n每天自动签到');
     $notification.post('中国联通',msg,'每天自动签到');
