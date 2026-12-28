@@ -43,7 +43,7 @@ async function capture() {
   if (ch) {
     a.ts = Date.now();
     save(a);
-    log('已记录账号', mask(a.phone));
+    log('浙江联通\n已记录账号 ' + (mask(a.phone) || '') + '\n每天自动签到（通通能量站）');
     if (!a.notified || a.notified !== a.token) { a.notified = a.token; save(a); $notification.post('浙江联通', '已记录账号 ' + (mask(a.phone) || ''), '每天自动签到（通通能量站）'); }
   }
   $done({});
