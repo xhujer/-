@@ -1,21 +1,24 @@
 #!name = WPS Office 每日签到
-#!desc = 每日签到、福利中心多项任务、PC 任务中心自动做任务
+#!desc = WPS任务中心签到/任务/抽奖、天天领福利、WPS挑战计划（移植自 Python v4.1.0；超级会员小程序依赖YYB协议跳过）
 #!author = Ming
 #!icon = https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
 #!system = iOS,iPadOS
 #!loon_version = 3.5.0
+#!version = 4.1.1
 #!tag = WPS,签到,任务,多账号
 #!type = normal
 
 [Argument]
 获取Cookie = switch,true,tag=获取Cookie,desc=关闭开关将不再抓取 Cookie
+签到时间 = input,"0 7 * * *",tag=签到时间,desc=每天执行的 cron 表达式，默认 07:00
 清空全部账号 = switch,false,tag=清空全部账号,desc=设为开后,打开一次 WPS 活动页即清空所有账号 Cookie(清完记得关掉)
-调试模式 = switch,false,tag=调试模式,desc=设为开后,打开一次 WPS 活动页即开启详细日志(打印接口原始响应;再抓一次关闭)
+调试模式 = switch,false,tag=调试模式,desc=设为开后抓取时打印详细日志
+账号Cookie = input,"",tag=账号Cookie,desc=可选手动填 备注#ref#cookie 多账号用&分隔,填了优先用这个
 
 [Script]
-http-request ^https:\/\/personal-act\.wps\.cn\/activity-rubik\/activity\/page_info script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/wps.js, requires-body=false, tag=WPS获取Cookie, enable={获取Cookie}, argument=[{清空全部账号},{调试模式}], img-url=https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
+http-request ^https:\/\/personal-act\.wps\.cn\/activity-rubik\/activity\/(?:component_action|page_info) script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/wps.js?v=4.1.1, requires-body=false, tag=WPS获取Cookie, enable={获取Cookie}, argument=[{清空全部账号},{调试模式}], img-url=https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
 
-cron "0 10 * * *" script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/wps.js, enable=true, tag=WPS多账号签到, timeout=1800, img-url=https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
+cron {签到时间} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/wps.js?v=4.1.1, enable=true, tag=WPS多账号签到, timeout=1800, argument=[{账号Cookie}], img-url=https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
 
 [Mitm]
 hostname = personal-act.wps.cn

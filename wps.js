@@ -1,1202 +1,1564 @@
-/**
- * WPS · 每日签到 + 福利中心 + 任务中心(PC) + 小程序打卡
- * @Author: MaYIHEI <https://github.com/MaYIHEI/paperclip> | 多账号改造 by Ming
- * @Updated: 2026-09-27
- */
-const $ = new Env("WPS");
-
-const CK_KEY = "wps_sid";
-
-const LIST_KEY = "wps_sid_list";
-function normAcc(a) {
-    if (typeof a === "string") return a ? { sid: a, ck: `wps_sid=${a}; wps_sids=${a}` } : null;
-    if (a && a.sid) return { sid: a.sid, ck: a.ck || `wps_sid=${a.sid}; wps_sids=${a.sid}` };
-    return null;
-}
-function saveAccounts(list) {
-    $.setdata(JSON.stringify(list.map((a) => ({ sid: a.sid, ck: a.ck }))), LIST_KEY);
-}
-function getAccounts() {
-    let raw = [];
-    try {
-        const v = JSON.parse($.getdata(LIST_KEY) || "[]");
-        raw = Array.isArray(v) ? v : [];
-    } catch (e) {
-        raw = [];
+// WPS Office 每日签到 Loon 版 v4.1.0（移植自 Python v4.1.0 by Rex）
+// 功能：WPS任务中心 / 天天领福利 / WPS挑战计划（办公助手已结束默认关；超级会员小程序依赖YYB协议跳过）
+// 账号：开「获取Cookie」打开WPS活动页自动抓取（多账号），或插件设置填 备注#ref#cookie 多账号&分隔
+const log=m=>console.log(String(m));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const maskPhone=p=>String(p||'').replace(/^(\d{3})\d{4}(\d{4})$/,'$1****$2');
+const qs=o=>Object.keys(o||{}).filter(k=>o[k]!=null).map(k=>encodeURIComponent(k)+'='+encodeURIComponent(String(o[k]))).join('&');
+const form=qs;
+const randStr=n=>{let s='';const c='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';for(let i=0;i<n;i++)s+=c[Math.floor(Math.random()*c.length)];return s;};
+function utf8Bytes(s){const e=unescape(encodeURIComponent(String(s)));const a=new Uint8Array(e.length);for(let i=0;i<e.length;i++)a[i]=e.charCodeAt(i);return a;}
+function bytesUtf8(a){let s='';for(let i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);try{return decodeURIComponent(escape(s));}catch(e){return s;}}
+function hexBytes(h){h=String(h).replace(/\s/g,'');const a=new Uint8Array(h.length/2);for(let i=0;i<a.length;i++)a[i]=parseInt(h.substr(i*2,2),16);return a;}
+function bytesHex(a){return Array.from(a).map(b=>b.toString(16).padStart(2,'0')).join('');}
+const B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+function b64encodeBytes(a){let o='';for(let i=0;i<a.length;i+=3){const x=a[i],y=i+1<a.length?a[i+1]:0,z=i+2<a.length?a[i+2]:0;o+=B64[x>>2]+B64[((x&3)<<4)|(y>>4)]+(i+1<a.length?B64[((y&15)<<2)|(z>>6)]:'=')+(i+2<a.length?B64[z&63]:'=');}return o;}
+function b64decodeBytes(s){s=String(s).replace(/[^A-Za-z0-9+/=]/g,'');const a=[];for(let i=0;i<s.length;i+=4){const v=[0,1,2,3].map(j=>B64.indexOf(s[i+j]));a.push((v[0]<<2)|(v[1]>>4));if(s[i+2]!=='=')a.push(((v[1]&15)<<4)|(v[2]>>2));if(s[i+3]!=='=')a.push(((v[2]&3)<<6)|v[3]);}return new Uint8Array(a);}
+const b64encode = s => b64encodeBytes(utf8Bytes(s));
+const b64decode = s => bytesUtf8(b64decodeBytes(s));
+// MD5
+function md5(input){
+  const bytes = typeof input==='string'?utf8Bytes(input):input;
+  const S=[7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  const K=[];for(let i=0;i<64;i++)K[i]=Math.floor(Math.abs(Math.sin(i+1))*4294967296);
+  const len=bytes.length;const total=((len+9+63)>>6)<<6;const m=new Uint8Array(total);m.set(bytes);m[len]=0x80;
+  const dv=new DataView(m.buffer);dv.setUint32(total-8,(len*8)>>>0,true);dv.setUint32(total-4,Math.floor(len/536870912),true);
+  let a0=0x67452301,b0=0xefcdab89,c0=0x98badcfe,d0=0x10325476;
+  const rot=(x,c)=>(x<<c)|(x>>>(32-c));
+  for(let off=0;off<total;off+=64){
+    const M=[];for(let i=0;i<16;i++)M[i]=dv.getUint32(off+i*4,true);
+    let A=a0,B=b0,C=c0,D=d0;
+    for(let i=0;i<64;i++){
+      let F,g;
+      if(i<16){F=(B&C)|(~B&D);g=i;}else if(i<32){F=(D&B)|(~D&C);g=(5*i+1)%16;}
+      else if(i<48){F=B^C^D;g=(3*i+5)%16;}else{F=C^(B|~D);g=(7*i)%16;}
+      F=(F+A+K[i]+M[g])>>>0;A=D;D=C;C=B;B=(B+rot(F,S[i]))>>>0;
     }
-    const list = raw.map(normAcc).filter(Boolean);
-    const old = $.getdata(CK_KEY);
-    if (old) {
-        if (!list.some((a) => a.sid === old)) list.unshift(normAcc(old));
-        saveAccounts(list);
-        $.setdata("", CK_KEY);
+    a0=(a0+A)>>>0;b0=(b0+B)>>>0;c0=(c0+C)>>>0;d0=(d0+D)>>>0;
+  }
+  const out=new Uint8Array(16);const od=new DataView(out.buffer);
+  [a0,b0,c0,d0].forEach((v,i)=>od.setUint32(i*4,v,true));
+  return bytesHex(out);
+}
+// SHA256
+function sha256bytes(input){
+  const bytes=typeof input==='string'?utf8Bytes(input):input;
+  const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  let h=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const len=bytes.length;const total=((len+9+63)>>6)<<6;const m=new Uint8Array(total);m.set(bytes);m[len]=0x80;
+  const dv=new DataView(m.buffer);dv.setUint32(total-4,(len*8)>>>0);dv.setUint32(total-8,Math.floor(len/536870912));
+  const rr=(x,n)=>(x>>>n)|(x<<(32-n));
+  for(let off=0;off<total;off+=64){
+    const w=new Array(64);
+    for(let i=0;i<16;i++)w[i]=dv.getUint32(off+i*4);
+    for(let i=16;i<64;i++){const s0=rr(w[i-15],7)^rr(w[i-15],18)^(w[i-15]>>>3);const s1=rr(w[i-2],17)^rr(w[i-2],19)^(w[i-2]>>>10);w[i]=(w[i-16]+s0+w[i-7]+s1)>>>0;}
+    let [a,b,c,d,e,f,g,hh]=h;
+    for(let i=0;i<64;i++){
+      const S1=rr(e,6)^rr(e,11)^rr(e,25),ch=(e&f)^(~e&g),t1=(hh+S1+ch+K[i]+w[i])>>>0;
+      const S0=rr(a,2)^rr(a,13)^rr(a,22),mj=(a&b)^(a&c)^(b&c),t2=(S0+mj)>>>0;
+      hh=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0;
     }
-    return list;
+    h=[(h[0]+a)>>>0,(h[1]+b)>>>0,(h[2]+c)>>>0,(h[3]+d)>>>0,(h[4]+e)>>>0,(h[5]+f)>>>0,(h[6]+g)>>>0,(h[7]+hh)>>>0];
+  }
+  const out=new Uint8Array(32);const od=new DataView(out.buffer);h.forEach((v,i)=>od.setUint32(i*4,v));return out;
 }
-function collectAccounts() {
-    return getAccounts().map((a, i) => ({ n: i + 1, sid: a.sid, ck: a.ck }));
+const sha256hex = s => bytesHex(sha256bytes(s));
+function hmacSha256hex(key,msg){
+  let k=typeof key==='string'?utf8Bytes(key):key;
+  if(k.length>64)k=sha256bytes(k);
+  const ip=new Uint8Array(64),op=new Uint8Array(64);
+  for(let i=0;i<64;i++){const b=i<k.length?k[i]:0;ip[i]=b^0x36;op[i]=b^0x5c;}
+  const mb=typeof msg==='string'?utf8Bytes(msg):msg;
+  const inner=new Uint8Array(64+mb.length);inner.set(ip);inner.set(mb,64);
+  const ih=sha256bytes(inner);const outer=new Uint8Array(96);outer.set(op);outer.set(ih,64);
+  return bytesHex(sha256bytes(outer));
+}
+// AES via Loon $crypto (Build>=988)
+function aesKeyBytes(key){return typeof key==='string'?( /^[0-9a-fA-F]+$/.test(key)&&key.length%2===0&&[32,48,64].includes(key.length)?hexBytes(key):utf8Bytes(key)):key;}
+function aesCbcEncrypt(key,iv,plain){
+  const r=$crypto.aes.encrypt(utf8Bytes(plain),{mode:'cbc',key:aesKeyBytes(key),iv:typeof iv==='string'?utf8Bytes(iv):iv,padding:'pkcs7'});
+  return b64encodeBytes(r.ciphertext);
+}
+function aesCbcDecrypt(key,iv,cipher){
+  let data;
+  if(typeof cipher==='string'&&/^[0-9a-fA-F]+$/.test(cipher)&&cipher.length%2===0&&cipher.length>=32)data=hexBytes(cipher);
+  else data=b64decodeBytes(cipher);
+  const ivb=typeof iv==='string'?( /^[0-9a-fA-F]{32}$/.test(iv)?hexBytes(iv):utf8Bytes(iv)):iv;
+  return bytesUtf8($crypto.aes.decrypt(data,{mode:'cbc',key:aesKeyBytes(key),iv:ivb,padding:'pkcs7'}));
+}
+function aesEcbEncrypt(key,plain){
+  const r=$crypto.aes.encrypt(utf8Bytes(plain),{mode:'ecb',key:aesKeyBytes(key),padding:'pkcs7'});
+  return b64encodeBytes(r.ciphertext);
+}
+function aesEcbDecrypt(key,cipher){
+  return bytesUtf8($crypto.aes.decrypt(b64decodeBytes(cipher),{mode:'ecb',key:aesKeyBytes(key),padding:'pkcs7'}));
+}
+// RSA PKCS1 v1.5
+function rsaEncrypt(pem,text){
+  const der=b64decodeBytes(String(pem).replace(/-----[^-]+-----/g,''));
+  // parse SubjectPublicKeyInfo: find BIT STRING containing RSAPublicKey SEQ of two INTEGERs
+  let i=0;
+  const readLen=()=>{let l=der[i++];if(l&0x80){const n=l&0x7f;l=0;for(let j=0;j<n;j++)l=(l<<8)|der[i++];}return l;};
+  const readInt=()=>{i++;const l=readLen();let v=0n;for(let j=0;j<l;j++)v=(v<<8n)|BigInt(der[i+j]);i+=l;return v;};
+  // outer SEQ
+  i++;readLen();
+  // alg SEQ skip
+  i++;const al=readLen();i+=al;
+  // BIT STRING
+  i++;readLen();i++; // unused bits
+  i++;readLen(); // inner SEQ
+  const n=readInt(),e=readInt();
+  const k=Math.ceil(n.toString(16).length/2);
+  const msg=utf8Bytes(text);const psLen=k-msg.length-3;
+  const em=new Uint8Array(k);em[1]=2;
+  for(let j=0;j<psLen;j++){let r=0;while(!r)r=Math.floor(Math.random()*256);em[2+j]=r;}
+  em[2+psLen]=0;em.set(msg,3+psLen);
+  let m=0n;for(const b of em)m=(m<<8n)|BigInt(b);
+  let c=1n,base=m% n,exp=e;
+  while(exp>0n){if(exp&1n)c=c*base%n;base=base*base%n;exp>>=1n;}
+  const out=new Uint8Array(k);let v=c;
+  for(let j=k-1;j>=0;j--){out[j]=Number(v&255n);v>>=8n;}
+  return b64encodeBytes(out);
+}
+// HTTP
+function req(method,url,headers,body){
+  return new Promise(resolve=>{
+    const opts={url,headers:headers||{},timeout:20000,'auto-redirect':false,'auto-cookie':false};
+    if(body!=null&&body!=='')opts.body=body;
+    const fn=String(method).toUpperCase()==='GET'?$httpClient.get:$httpClient.post;
+    fn(opts,(err,resp,data)=>{
+      const text=typeof data==='string'?data:'';
+      let json=null;try{json=JSON.parse(text);}catch(e){}
+      resolve({status:resp?resp.status:0,headers:resp?(resp.headers||{}):{},body:text,text,json,error:err?String(err):null});
+    });
+  });
 }
 
-function removeAccount(sid) {
-    saveAccounts(getAccounts().filter((a) => a.sid !== sid));
+const hmacSha256=hmacSha256hex;
+
+// ===== WPS part1: generate_sign / RNL 初始化 / 签到 / 任务中心 / 天天领福利 =====
+// 依赖全局: log, sleep, req, md5, hmacSha256, b64encode, aesCbcEncrypt, rsaEncrypt
+// 约定: u = {cookie, ref, mobile, logs:[], log(msg)}; self.xxx 存 u.xxx(原蛇形名)
+// 说明: wps_generateSign / wps_init 为同步函数(调用方 await 亦兼容); 其余方法均为 async。
+
+function wps_getUtcString() {
+  var weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']; // Python weekday(): Mon=0
+  var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var now = new Date();
+  // JS getUTCDay(): Sun=0..Sat=6 -> 转 Python Mon=0..Sun=6
+  var weekday = weekdays[(now.getUTCDay() + 6) % 7];
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  return weekday + ', ' + p2(now.getUTCDate()) + ' ' + months[now.getUTCMonth()] + ' ' +
+    now.getUTCFullYear() + ' ' + p2(now.getUTCHours()) + ':' + p2(now.getUTCMinutes()) +
+    ':' + p2(now.getUTCSeconds()) + ' GMT';
 }
 
-let ACTIVE_SID = "";
-let ACTIVE_CK = "";
-let ACTIVE_CSRF = "";
+function wps_generateSign(t, i, r) {
+  var sortedKeys = Object.keys(t).sort();
+  var n = {};
+  for (var k = 0; k < sortedKeys.length; k++) n[sortedKeys[k]] = t[sortedKeys[k]];
+  var p = JSON.stringify(n);
+  var md5P = md5(p);
+  var utcTime = wps_getUtcString();
+  var f = i + md5P + utcTime;
+  var u = hmacSha256(r, f);
+  return { date: utcTime, signature: u };
+}
 
-async function saveCookieFromRequest() {
-    if ($request.method === "OPTIONS") {
-        $.log("[WARN] 这是 OPTIONS 预检请求,跳过");
-        $.msg("WPS", "⚠️ 抓到的不是活动页请求", `这是 OPTIONS 预检(${$request.url})。\n请用 Safari 打开 WPS 活动页,不要手动运行抓包脚本`);
-        return;
+// ---------- 内部小工具 ----------
+function wps_err(e) { return (e && e.message) ? e.message : String(e); }
+
+function wps_parseCookie(cookieStr) {
+  var dict = {};
+  if (!cookieStr || typeof cookieStr !== 'string') return dict;
+  var parts = cookieStr.split(';');
+  for (var idx = 0; idx < parts.length; idx++) {
+    var part = parts[idx].trim();
+    if (!part) continue;
+    var eq = part.indexOf('=');
+    if (eq < 0) { dict[part] = ''; continue; }
+    dict[part.slice(0, eq).trim()] = part.slice(eq + 1).trim();
+  }
+  return dict;
+}
+
+function wps_defaultUA() {
+  return 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Edg/134.0.0.0';
+}
+function wps_ua(u) { return u.userAgent || wps_defaultUA(); }
+function wps_csrf(u) {
+  if (u.act_csrf_token) return u.act_csrf_token;
+  return wps_parseCookie(u.cookie).act_csrf_token;
+}
+// Python self.operation_logs.append(msg) -> u.log(msg) 记录结果行
+function wps_opLog(u, msg) { if (u && typeof u.log === 'function') u.log(msg); }
+
+// 合并响应 Set-Cookie 回 u.cookie(原 requests session 行为); 保守解析, 属性名过滤
+function wps_mergeSetCookie(u, respHeaders) {
+  if (!u || !respHeaders) return;
+  var raw = null;
+  for (var key in respHeaders) {
+    if (key.toLowerCase() === 'set-cookie') { raw = respHeaders[key]; break; }
+  }
+  if (!raw) return;
+  var items = Array.isArray(raw) ? raw : [raw];
+  var attrs = { expires: 1, path: 1, domain: 1, 'max-age': 1, secure: 1, httponly: 1, samesite: 1 };
+  var dict = wps_parseCookie(u.cookie);
+  var changed = false;
+  for (var i = 0; i < items.length; i++) {
+    var str = String(items[i]);
+    var re = /(?:^|,\s*)([^=;,\s]+)=([^;,]*)/g;
+    var m;
+    while ((m = re.exec(str)) !== null) {
+      var name = m[1].trim();
+      var value = m[2].trim();
+      if (attrs[name.toLowerCase()]) continue;
+      if (value === '' || value === 'deleted') delete dict[name];
+      else dict[name] = value;
+      changed = true;
     }
-    const wantDebug = debugSwitchOn() ? "true" : "false";
-    if (($.getdata("wps_debug") || "false") !== wantDebug) {
-        $.setdata(wantDebug, "wps_debug");
-        $.msg("WPS", wantDebug === "true" ? "🔍 调试模式已开启" : "🔍 调试模式已关闭",
-            "下次运行 cron 时会" + (wantDebug === "true" ? "打印接口原始响应" : "恢复正常日志"));
-    }
-    if (shouldClearAll()) {
-        const hadAccounts = getAccounts().length > 0;
-        saveAccounts([]);
-        $.setdata("", CK_KEY);
-        if (hadAccounts) {
-            $.msg("WPS", "", "✅ 全部账号 Cookie 已清除(插件开关触发),请重新抓取");
-        } else {
-            $.msg("WPS", "ℹ️ 账号本来就是空的", "「清空全部账号」开关记得关掉,否则会一直清");
-        }
-        return;
-    }
-    try {
-        const cookie = String($request.headers["Cookie"] || $request.headers["cookie"] || "");
-        const m = cookie.match(/(?:^|;\s*)wps_sid=([^;]+)/);
-        if (!m) {
-            const has = getAccounts().length > 0;
-            $.log(`[WARN] 请求头里没找到 wps_sid;该请求携带的 Cookie 键: ${(cookie.match(/(?:^|;\s*)([^=;]+)=/g) || []).join(",") || "(无)"}`);
-            if (!has) {
-                $.msg("WPS", "⚠️ 没抓到登录态", `这次请求里没有 wps_sid。\n请先在 WPS/浏览器里登录,再打开活动页`);
-            }
-            return;
-        }
-        const sid = m[1];
-
-        const accts = getAccounts();
-        const idx = accts.findIndex((a) => a.sid === sid);
-        if (idx >= 0) {
-            if (accts[idx].ck !== cookie) {
-                accts[idx].ck = cookie;
-                saveAccounts(accts);
-            }
-            return;
-        }
-        accts.push({ sid, ck: cookie });
-        saveAccounts(accts);
-
-        let uid = "";
-        try {
-            const r = await requestUserId(sid);
-            const j = safeJson(r.body);
-            if (j && j.result === "ok" && j.userid) uid = String(j.userid);
-            else $.log(`[WARN] Cookie 已保存,但账号 ID 获取失败: ${(r.body || "").slice(0, 200)}`);
-        } catch (e) {
-            $.log(`[WARN] Cookie 已保存,但账号 ID 请求异常: ${e}`);
-        }
-
-        const identity = uid ? `账号ID:${uid}\n` : "";
-        $.msg("WPS", "✅ WPS Cookie 获取成功", `${identity}第 ${accts.length} 个账号已保存,共 ${accts.length} 个;重复抓取会自动去重`);
-    } catch (e) {
-        $.log("[ERROR] cookie 抓取失败: " + e);
-    }
+  }
+  if (!changed) return;
+  var pairs = [];
+  for (var name2 in dict) pairs.push(name2 + '=' + dict[name2]);
+  u.cookie = pairs.join('; ');
+  if (dict.act_csrf_token) u.act_csrf_token = dict.act_csrf_token;
 }
 
-function argFlag(keys) {
-    try {
-        const a = $argument;
-        const pick = (o) => keys.some((k) => isTrueValue(o[k]));
-        if (a && typeof a === "object") return pick(a);
-        if (typeof a === "string" && a.trim() !== "") {
-            const text = a.trim();
-            try {
-                const parsed = JSON.parse(text);
-                if (parsed && typeof parsed === "object") return pick(parsed);
-            } catch (e) {  }
-            return keys.some((k) => new RegExp(`(?:^|[,&;\\s])${k}\\s*=\\s*(?:true|1)(?=$|[,&;\\s])`, "i").test(text));
-        }
-    } catch (e) {  }
-    return false;
-}
-function shouldClearAll() {
-    return argFlag(["清空全部账号", "clearAll"]);
-}
-function debugSwitchOn() {
-    return argFlag(["调试模式", "debug"]);
+// 组装请求头: 带 Cookie: u.cookie; 无 UA 时补 session 默认 UA(原 RnlRequest headers)
+function wps_headers(u, headers) {
+  var h = {};
+  var hasUA = false;
+  headers = headers || {};
+  for (var key in headers) {
+    h[key] = headers[key];
+    if (key.toLowerCase() === 'user-agent') hasUA = true;
+  }
+  if (!hasUA) h['User-Agent'] = wps_ua(u);
+  if (u && u.cookie) h['Cookie'] = u.cookie;
+  return h;
 }
 
-function isTrueValue(v) {
-    return v === true || v === 1 || v === "true" || v === "1";
+async function wps_req(u, method, url, headers, body) {
+  var resp = await req(method, url, wps_headers(u, headers), body);
+  if (resp) wps_mergeSetCookie(u, resp.headers);
+  return resp;
 }
 
-function taskOff(k) {
-    const v = $.getdata(k);
-    return v === false || v === 0 || v === "false" || v === "0";
+// base64 -> ASCII 字符串(encryptData 是 base64 编码的 PEM 文本)
+function wps_b64ToStr(b64) {
+  var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  var str = String(b64).replace(/[^A-Za-z0-9+/=]/g, '');
+  var out = '';
+  for (var i = 0; i < str.length; i += 4) {
+    var a = chars.indexOf(str[i]);
+    var b = chars.indexOf(str[i + 1]);
+    var c = str[i + 2] === '=' ? -1 : chars.indexOf(str[i + 2]);
+    var d = str[i + 3] === '=' ? -1 : chars.indexOf(str[i + 3]);
+    out += String.fromCharCode((a << 2) | (b >> 4));
+    if (c >= 0) out += String.fromCharCode(((b & 15) << 4) | (c >> 2));
+    if (d >= 0) out += String.fromCharCode(((c & 3) << 6) | d);
+  }
+  return out;
 }
 
-function debug(content) {
-    if (($.getdata("wps_debug") || "false") !== "true") return;
-    $.log(`[DEBUG] ${typeof content === "string" ? content : JSON.stringify(content)}`);
-}
-
-const ISLOGIN = "https://account.wps.cn/api/v3/islogin";
-const ENC_KEY = "https://personal-bus.wps.cn/sign_in/v1/encrypt/key";
-const DAY_INFO = "https://personal-bus.wps.cn/sign_in/v1/day_info";
-const SIGN_IN = "https://personal-bus.wps.cn/sign_in/v1/sign_in";
-const COMPONENT = "https://personal-act.wps.cn/activity-rubik/activity/component_action";
-const PAGE_INFO = "https://personal-act.wps.cn/activity-rubik/activity/page_info";
-
-const CLOCK_INFO = "https://personal-bus.wps.cn/activity/clock_in/v1/info";
-const CLOCK_IN = "https://personal-bus.wps.cn/activity/clock_in/v1/clock_in";
-const CLOCK_REWARD = "https://personal-bus.wps.cn/activity/clock_in/v1/reward";
-const CLOCK_CONF = "https://personal-act.wpscdn.cn/srcapi/act/rubik-service/honeycomb-adapter/client/module-info?pid=113&mg_id=47736&id=48312";
-
-const APPLET = {
-    activity_number: "HD2024082815116866",
-    page_number: "YM2024082815122017",
-    filter: { virtualPayEnabled: "1" },
-    lottery_times: "https://personal-bus.wps.cn/activity/clock_in/v1/task/lottery_times?position=wx_xcx_clock_activity",
-};
-
-const FLZX = {
-    activity_number: "HD2025031721339450",
-    page_number: "YM2025060910400185",
-    filter: { cs_from: "", mk_key: "", position: "ios_flzx_grzxsdjg3001" },
-};
-const COMPONENTS = {
-    fragment: { component_number: "ZJ2025061815352884", component_node_id: "FN1769668388sb3w", type: 42 },
-    lottery: { component_number: "ZJ2025092916519174", component_node_id: "FN1779447163CApn", type: 45, session_id: 3002 },
-    trial: { component_number: "ZJ2025041115207603", component_node_id: "FN1744359116PWbV", type: 32 },
-    hot: { component_number: "ZJ2025041115200788", component_node_id: "FN1744358694RbIn", type: 31 },
-};
-
-const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 WpsiOS/26.6.1";
-const MINI_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.49(0x18003123) NetType/WIFI Language/zh_CN miniProgram";
-const PC_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Edg/134.0.0.0";
-
-const TC = {
-    activity_number: "HD2025031821201822",
-    page_number: "YM2025040908558269",
-    filter: {
-        cs_from: "web_vipcenter_banner_inpublic",
-        mk_key: "4b9deqIfqNO3KCZrgH17WPH1kdzMoKUEvya",
-        position: "pc_aty_ban3_kaixue_test_b",
-    },
-    lottery_session: 2,
-};
-const TC_REFERER = `https://personal-act.wps.cn/rubik2/portal/${TC.activity_number}/${TC.page_number}`
-    + `?cs_from=${TC.filter.cs_from}&mk_key=${TC.filter.mk_key}&position=${TC.filter.position}`;
-const TC_TASK_INFO = "https://personal-act.wps.cn/activity-rubik/user/task_center/task_info";
-const TC_TASK_FINISH = "https://personal-act.wps.cn/activity-rubik/user/task_center/task_finish";
-const SKIP_KEYWORDS = ["邀请", "PDF转换", "PDF合并", "语音速记", "关注", "消费", "开通会员", "认证", "上喜马拉雅", "微博", "苏宁易购", "添加"];
-const TC_MAX_BROWSE = 8;
-const TC_BROWSE_WAIT = 25;
-const LOTTERY_MAX = 20;
-
-const ACTION_GAP = [5, 10];
-
-const SCRIPT_BUILD = "2026-09-27";
-const RUN_MODE = typeof $request !== "undefined" ? "抓Cookie" : "cron签到";
-$.log(`[WPS] 脚本启动 build=${SCRIPT_BUILD} mode=${RUN_MODE}`);
-
-if (typeof $request !== "undefined") {
-    $.log(`[WPS] 抓包请求: ${$request.method} ${$request.url}`);
-    saveCookieFromRequest()
-        .catch((e) => $.log(`[ERROR] Cookie 抓取流程异常: ${e}`))
-        .finally(() => $.done());
-} else {
-    $.results = [];
-    const accts = getAccounts();
-    $.log(`[WPS] 已存账号 ${accts.length} 个${accts.length ? "" : "(还没抓过 Cookie,先打开一次 WPS 活动页)"}`);
-    if (isTrueValue($.getdata("wps_clear"))) {
-        $.setdata("[]", LIST_KEY);
-        $.setdata("", CK_KEY);
-        $.setdata("false", "wps_clear");
-        $.msg("WPS", "", "✅ 全部账号 Cookie 已清除，请重新抓取");
-        $.done();
+// 字符串 -> UTF-8 bytes 数组
+function wps_strBytes(s) {
+  s = String(s);
+  var bytes = [];
+  for (var i = 0; i < s.length; i++) {
+    var code = s.charCodeAt(i);
+    if (code < 0x80) {
+      bytes.push(code);
+    } else if (code < 0x800) {
+      bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < s.length) {
+      var cp = 0x10000 + ((code - 0xd800) << 10) + (s.charCodeAt(++i) - 0xdc00);
+      bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
     } else {
-        mainAll().catch((e) => {
-            $.log(`[ERROR] 主流程异常: ${e}`);
-            $.msg("WPS", "❌ 运行异常", String(e));
-        }).finally(() => $.done());
+      bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
     }
+  }
+  return bytes;
 }
 
-async function mainAll() {
-    const accounts = collectAccounts();
-    if (!accounts.length) {
-        $.msg("WPS", "🚫 缺少 Cookie", "请先开启 cookie 抓取脚本,打开 WPS APP 进任意活动页停留 1 秒");
-        return;
-    }
-    const report = [];
-    for (let i = 0; i < accounts.length; i++) {
-        if (i > 0) await sleep(3000);
-        $.results = [];
-        await mainForAccount(accounts[i].sid, accounts[i].n, report, accounts[i].ck);
-    }
-    if (report.length) {
-        $.msg(`WPS 多账号签到(${accounts.length} 个账号)`, "", report.join("\n\n"));
-    }
+// ---------- RNL.__init__ ----------
+// ref/isApplet 可省略: 分别取 u.ref / u.is_applet; proxies 参数在 Loon 下丢弃
+function wps_init(u, ref, isApplet) {
+  var newC;
+  if (typeof u.cookie === 'string') {
+    newC = wps_parseCookie(u.cookie);
+  } else if (u.cookie && typeof u.cookie === 'object') {
+    newC = u.cookie;
+    var pairs = [];
+    for (var k in newC) pairs.push(k + '=' + newC[k]);
+    u.cookie = pairs.join('; ');
+  } else {
+    newC = {};
+  }
+  u.act_csrf_token = newC.act_csrf_token;
+  u.user_id = newC.uid;
+  if (!u.act_csrf_token || !u.user_id) {
+    var errMsg = '[用户' + (u.user_id || '未知') + '] cookie参数不全（缺少act_csrf_token或uid）';
+    log(errMsg);
+    throw new Error(errMsg);
+  }
+  if (ref === undefined || ref === null) ref = u.ref;
+  if (!ref) {
+    log('[用户' + (u.user_id || '未知') + '] ref参数为空跳过小程序任务, 用于小程序任务，ref来源yyb协议');
+  }
+  u.user_id = parseInt(newC.uid, 10);
+  u.ref = ref;
+  if (isApplet === undefined || isApplet === null) isApplet = u.is_applet;
+  if (isApplet === undefined || isApplet === null) isApplet = '0';
+  u.is_applet = String(isApplet);
+  u.userAgent = wps_defaultUA();
+  u.de = {
+    PROMOTIONAL_MATERIAL: 'task_center.promotional_material',
+    START_TASK: 'task_center.start',
+    FINISH: 'task_center.finish',
+    TOKEN_FINISH: 'task_center.token_finish',
+    REWARD: 'task_center.reward'
+  };
+  u.operation_logs = u.logs || (u.logs = []); // 与 u.logs 同一数组, 实际记录走 u.log
+  u.global_config = {
+    task_center: true,        // WPS任务中心
+    fragment_collect: false,  // 办公助手 2026.03.16结束
+    lottery3: true,           // 天天领福利
+    svip_applet: u.is_applet !== '0', // 超级会员applet
+    challenge: true           // WPS挑战计划
+  };
+  u.skip_keywords = ['邀请', 'PDF转换', 'PDF合并', '语音速记', '关注',
+    '消费', '开通会员', '认证', '上喜马拉雅',
+    '微博', '苏宁易购', '添加'];
+  // 驼峰别名(方便其它模块)
+  u.actCsrfToken = u.act_csrf_token;
+  u.userId = u.user_id;
+  return u;
 }
 
-async function mainForAccount(sid, accountNo, report, ck) {
-    const TAG = `[账号${accountNo}]`;
-    let LABEL = `账号${accountNo}`;
-    ACTIVE_SID = sid || "";
-    ACTIVE_CK = ck || (sid ? `wps_sid=${sid}; wps_sids=${sid}` : "");
-    const cm = ACTIVE_CK.match(/(?:^|;\s*)act_csrf_token=([^;]+)/);
-    ACTIVE_CSRF = cm ? cm[1] : "";
-    if (!sid) {
-        if (report && Array.isArray(report)) report.push(`【${LABEL}】🚫 缺少 Cookie`);
-        else $.msg("WPS" + TAG, "🚫 缺少 Cookie", "请先开启 cookie 抓取脚本,打开 WPS APP 进任意活动页停留 1 秒");
-        return;
-    }
-
-    let uid, lastErr;
-    for (let attempt = 0; attempt < 2 && !uid; attempt++) {
-        if (attempt > 0) await sleep(3000);
-        try {
-            const r = await httpReq("GET", ISLOGIN);
-            const j = JSON.parse(r.body);
-            if (j.result !== "ok" || !j.userid) {
-                removeAccount(sid);
-                if (report && Array.isArray(report)) report.push(`【${LABEL}】🚫 登录态失效,已自动从列表移除,请重新抓取`);
-                else $.msg("WPS" + TAG, "🚫 登录态失效", "wps_sid 已过期,已自动从账号列表移除,请重新抓取(打开 WPS 进活动页)");
-                $.log(`[ERROR] ${TAG} islogin 非 ok: ${r.body.slice(0, 200)}`);
-                return;
-            }
-            uid = j.userid;
-            LABEL = `账号ID:${String(uid)}`;
-        } catch (e) {
-            lastErr = e;
-            $.log(`[WARN] ${TAG} islogin 网络错误(${attempt + 1}/2): ${e}`);
-        }
-    }
-    if (!uid) {
-        if (report && Array.isArray(report)) report.push(`【${LABEL}】⚠️ 网络异常,稍后会自动重试`);
-        else $.msg("WPS" + TAG, "⚠️ 网络异常", "islogin 请求超时(非 Cookie 失效),稍后会自动重试或手动运行一次");
-        $.log(`[ERROR] ${TAG} islogin 重试后仍失败: ${lastErr}`);
-        return;
-    }
-
-    const tasks = [
-        ["wps_task_hot", () => taskHot()],
-        ["wps_task_trial", () => taskTrial()],
-        ["wps_task_signin", () => taskSignIn(uid)],
-        ["wps_task_fragment", () => taskFragment()],
-        ["wps_task_lottery", () => taskLottery()],
-        ["wps_task_center", () => taskCenter()],
-        ["wps_task_clockin", () => taskClockIn()],
-        ["wps_task_applet_lottery", () => taskAppletLottery()],
-    ];
-    let ran = 0;
-    for (const [key, run] of tasks) {
-        if (taskOff(key)) continue;
-        if (ran++ > 0) await sleep(jitter(ACTION_GAP));
-        await run();
-    }
-    if (!ran) $.results.push("ℹ️ 所有任务均已关闭");
-
-    if (report && Array.isArray(report)) report.push(`【${LABEL}】\n${$.results.join("\n")}`);
-    else $.msg("WPS 任务汇总" + TAG, "", $.results.join("\n"));
+// ---------- get_public_key ----------
+async function wps_getPublicKey(u) {
+  var headers = {
+    'accept': 'application/json, text/plain, */*',
+    'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
+    'origin': 'https://personal-act.wps.cn',
+    'priority': 'u=1, i',
+    'referer': 'https://personal-act.wps.cn/',
+    'sec-ch-ua': '"Chromium";v="134", "Not:A-Brand";v="24", "Microsoft Edge";v="134"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'empty',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'same-site'
+  };
+  var response = await wps_req(u, 'GET', 'https://personal-bus.wps.cn/sign_in/v1/encrypt/key', headers);
+  var jsonData = response && response.json;
+  if (jsonData && jsonData.code === 1000000) {
+    log('[用户' + u.user_id + '] 获取加密密钥成功');
+    return jsonData.data;
+  }
+  log('[用户' + u.user_id + '] 获取加密密钥失败：' + (jsonData ? jsonData.msg : (response && response.body)));
+  return null;
 }
 
+// ---------- sign_in ----------
+// 本地生成 token/extra: key = 22位随机字符 + 10位秒级时间戳;
+// token = RSA_PKCS1v15(key); extra = base64(AES-256-CBC(key, iv=key[:16], 明文))
+// 注: 假设全局 aesCbcEncrypt 内部做 PKCS7 填充(原 Python 手工 PKCS7 后加密)
+async function wps_signIn(u, encryptData) {
+  var token, extra;
+  try {
+    if (!encryptData) {
+      log('[用户' + u.user_id + '] 缺少 WPS 公钥，跳过签到');
+      return null;
+    }
+    // 1) 生成 32 位密钥串(字符集与原 Python 一致)
+    var charset = '0123456789abcdefghijklmnopqrstuvwxyz';
+    var keyStr = '';
+    for (var i = 0; i < 22; i++) keyStr += charset[Math.floor(Math.random() * charset.length)];
+    keyStr += String(Math.floor(Date.now() / 1000));
 
-async function tcAction(uq, ctype, action, taskId) {
-    const reqObj = {
-        component_uniq_number: uq,
-        component_type: ctype,
-        component_action: action,
-        task_center: { task_id: taskId },
-    };
-    const r = await httpReq("POST", COMPONENT, { body: JSON.stringify(reqObj), pc: true });
-    const j = safeJson(r.body);
-    const inner = (j && j.data && j.data.task_center) || {};
-    if (j && j.result === "ok" && inner.success === true) return inner.token || true;
-    debug(`任务中心 ${action} #${taskId} 未成功: ${(r.body || "").slice(0, 200)}`);
+    // 2) token = RSA 公钥加密 keyStr(PKCS1 v1.5); encryptData 为 base64(PEM)
+    var pem = String(encryptData).indexOf('-----BEGIN') >= 0 ? String(encryptData) : wps_b64ToStr(encryptData);
+    token = await rsaEncrypt(pem, keyStr);
+
+    // 3) extra = AES-256-CBC 加密明文 JSON, iv 取 key 前 16 位
+    var uid = /^\d+$/.test(String(u.user_id)) ? parseInt(u.user_id, 10) : u.user_id;
+    var plain = JSON.stringify({ user_id: uid, platform: 8 });
+    var cipherBytes = await aesCbcEncrypt(wps_strBytes(keyStr), wps_strBytes(keyStr.slice(0, 16)), wps_strBytes(plain));
+    extra = await b64encode(cipherBytes);
+  } catch (e) {
+    var msg = '[用户' + u.user_id + '] 本地生成签到参数失败：' + wps_err(e);
+    log(msg);
+    wps_opLog(u, msg);
+    return null;
+  }
+
+  var headers = {
+    'accept': 'application/json, text/plain, */*',
+    'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
+    'content-type': 'application/json',
+    'origin': 'https://personal-act.wps.cn',
+    'priority': 'u=1, i',
+    'referer': 'https://personal-act.wps.cn/',
+    'sec-ch-ua': '"Chromium";v="134", "Not:A-Brand";v="24", "Microsoft Edge";v="134"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'empty',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'same-site',
+    'token': token
+  };
+  var reqBody = {
+    'encrypt': true,
+    'extra': extra,
+    'pay_origin': 'ad_ucs_rwzx sign',
+    'channel': ''
+  };
+  var response = await wps_req(u, 'POST', 'https://personal-bus.wps.cn/sign_in/v1/sign_in', headers, reqBody);
+  var jsonData = response && response.json;
+  if (!jsonData) {
+    var respMsg = '[用户' + u.user_id + '] 任务中心签到响应异常：' + String((response && response.body) || '').slice(0, 120);
+    log(respMsg);
+    wps_opLog(u, respMsg);
+    return null;
+  }
+
+  if (jsonData.code === 1000000) {
+    var signMsg;
+    try {
+      var rewards = jsonData.data.rewards[0];
+      signMsg = '任务中心签到成功：' + rewards.reward_name;
+    } catch (e2) {
+      signMsg = '任务中心签到成功';
+    }
+    log('[用户' + u.user_id + '] ' + signMsg);
+    wps_opLog(u, signMsg);
+    return true;
+  }
+  if (String(jsonData.msg).indexOf('has sign') >= 0) {
+    var doneMsg = '今天已签到';
+    log('[用户' + u.user_id + '] ' + doneMsg);
+    wps_opLog(u, doneMsg);
+    return true;
+  }
+  var failMsg = '任务中心签到失败：' + (jsonData.msg || '未知错误');
+  log('[用户' + u.user_id + '] ' + failMsg);
+  wps_opLog(u, failMsg);
+  return null;
+}
+
+// ---------- common_component_action ----------
+async function wps_commonComponentAction(u, task_id, title, component_action) {
+  var headers = {
+    'accept': 'application/json, text/plain, */*',
+    'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
+    'content-type': 'application/json',
+    'origin': 'https://personal-act.wps.cn',
+    'priority': 'u=1, i',
+    'referer': 'https://personal-act.wps.cn/rubik2/portal/HD2025031821201822/YM2025040908558269?cs_from=web_vipcenter_banner_inpublic&mk_key=4b9deqIfqNO3KCZrgH17WPH1kdzMoKUEvya&position=pc_aty_ban3_kaixue_test_b',
+    'sec-ch-ua': '"Chromium";v="134", "Not:A-Brand";v="24", "Microsoft Edge";v="134"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'empty',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'same-origin',
+    'user-agent': wps_ua(u),
+    'x-act-csrf-token': wps_csrf(u)
+  };
+  var reqBody = {
+    'component_uniq_number': {
+      'activity_number': 'HD2025031821201822',
+      'page_number': 'YM2025040908558269',
+      'component_number': 'ZJ2025040709458367',
+      'component_node_id': 'FN1744160180RthG',
+      'filter_params': {
+        'cs_from': 'web_vipcenter_banner_inpublic',
+        'mk_key': '4b9deqIfqNO3KCZrgH17WPH1kdzMoKUEvya',
+        'position': 'pc_aty_ban3_kaixue_test_b'
+      }
+    },
+    'component_type': 35,
+    'component_action': component_action || (u.de && u.de.FINISH) || 'task_center.finish',
+    'task_center': {
+      'task_id': task_id
+    }
+  };
+  try {
+    var resp = await wps_req(u, 'POST',
+      'https://personal-act.wps.cn/activity-rubik/activity/component_action', headers, reqBody);
+    var response = resp && resp.json;
+    if (!response) throw new Error('响应非JSON：' + String((resp && resp.body) || '').slice(0, 120));
+    if (response.result === 'ok') {
+      var taskCenter = response.data.task_center;
+      if (taskCenter.success) {
+        var taskMsg = '完成任务 [' + title + '] 成功';
+        log('[用户' + u.user_id + '] ' + taskMsg);
+        return taskCenter.token || true;
+      }
+      var failMsg = '完成任务 [' + title + '] 失败：' + taskCenter.reason;
+      log('[用户' + u.user_id + '] ' + failMsg);
+      wps_opLog(u, failMsg);
+      return false;
+    }
+    var failMsg2 = '完成任务 [' + title + '] 失败：' + JSON.stringify(response);
+    log('[用户' + u.user_id + '] ' + failMsg2);
+    wps_opLog(u, failMsg2);
     return false;
-}
-
-async function tcTaskInfo(token) {
-    const started = Date.now();
-    const r = await httpReq("GET", `${TC_TASK_INFO}?batch_tag=${started}&token=${encodeURIComponent(token)}`, { pc: true });
-    const j = safeJson(r.body);
-    if (j && j.result === "ok" && j.data && typeof j.data.start_at === "number") return started + j.data.start_at;
-    debug(`task_info 异常: ${(r.body || "").slice(0, 200)}`);
-    return 0;
-}
-
-async function tcTaskFinish(token, batchTag) {
-    const r = await httpReq("POST", TC_TASK_FINISH, { body: JSON.stringify({ batch_tag: batchTag, token }), pc: true });
-    const j = safeJson(r.body);
-    if (j && j.result === "ok") return true;
-    debug(`task_finish 异常: ${(r.body || "").slice(0, 200)}`);
+  } catch (e) {
+    var errMsg = '完成任务 [' + title + '] 异常：' + wps_err(e);
+    log('[用户' + u.user_id + '] ' + errMsg);
+    wps_opLog(u, errMsg);
     return false;
+  }
 }
 
-async function taskCenter() {
-    const tag = "任务中心";
-    try {
-        const list = await fetchPageInfo(TC, true);
-        if (!list) { $.results.push(`❌ ${tag}:page_info 无响应`); return; }
-        const comp = list.find((c) => c && c.task_center);
-        if (!comp) { $.results.push(`⚠️ ${tag}:未找到任务组件(可能已换期)`); return; }
-
-        const uq = {
-            activity_number: TC.activity_number,
-            page_number: TC.page_number,
-            component_number: comp.number,
-            component_node_id: comp.component_node_id,
-            filter_params: TC.filter,
-        };
-        const all = (comp.task_center.task_list || []).filter((t) => t && t.task_id);
-        let ok = 0, already = 0, skipped = 0, failed = 0, browse = 0;
-
-        for (const t of all) {
-            const title = String(t.title || "");
-            if (t.task_status === 2) { already++; continue; }
-            if (SKIP_KEYWORDS.some((k) => title.indexOf(k) >= 0)) { skipped++; continue; }
-            const isBrowse = title.indexOf("浏览") >= 0;
-            if (isBrowse && browse >= TC_MAX_BROWSE) { skipped++; continue; }
-
-            await sleep(jitter([1, 3]));
-            let done = false;
-            if (isBrowse) {
-                browse++;
-                const token = await tcAction(uq, comp.type, "task_center.start", t.task_id);
-                if (typeof token === "string" && token) {
-                    const batchTag = await tcTaskInfo(token);
-                    if (batchTag) {
-                        const wait = Math.min(TC_BROWSE_WAIT, Math.max(8, batchTag - Date.now()));
-                        await sleep(wait * 1000 + 1000);
-                        done = await tcTaskFinish(token, batchTag);
-                    }
-                }
-            } else {
-                done = (await tcAction(uq, comp.type, "task_center.finish", t.task_id)) !== false;
-            }
-
-            if (done) {
-                await sleep(jitter([1, 2]));
-                await tcAction(uq, comp.type, "task_center.reward", t.task_id);
-                ok++;
-            } else {
-                failed++;
-            }
-        }
-        const total = all.length;
-        if (!ok && !failed) {
-            $.results.push(`✅ ${tag}:今日无待做任务(${already} 已完成 · ${skipped} 主动跳过 · 共 ${total})`);
-        } else {
-            $.results.push(`${failed ? "⚠️" : "✅"} ${tag}:本轮完成 ${ok} · 已做过 ${already} · 跳过 ${skipped} · 失败 ${failed}(共 ${total})`);
-        }
-        await tcLottery(list);
-    } catch (e) {
-        $.results.push(`❌ ${tag}:异常`);
-        $.log(`[ERROR] ${tag}: ${e}`);
+// ---------- common_reward_component_action ----------
+async function wps_commonRewardComponentAction(u, task_id, title) {
+  var headers = {
+    'accept': 'application/json, text/plain, */*',
+    'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
+    'content-type': 'application/json',
+    'origin': 'https://personal-act.wps.cn',
+    'priority': 'u=1, i',
+    'referer': 'https://personal-act.wps.cn/rubik2/portal/HD2025031821201822/YM2025040908558269?cs_from=web_vipcenter_banner_inpublic&mk_key=4b9deqIfqNO3KCZrgH17WPH1kdzMoKUEvya&position=pc_aty_ban3_kaixue_test_b',
+    'sec-ch-ua': '"Chromium";v="134", "Not:A-Brand";v="24", "Microsoft Edge";v="134"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'empty',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'same-origin',
+    'x-act-csrf-token': wps_csrf(u)
+  };
+  var reqBody = {
+    'component_uniq_number': {
+      'activity_number': 'HD2025031821201822',
+      'page_number': 'YM2025040908558269',
+      'component_number': 'ZJ2025040709458367',
+      'component_node_id': 'FN1744160180RthG',
+      'filter_params': {
+        'cs_from': 'web_vipcenter_banner_inpublic',
+        'mk_key': '4b9deqIfqNO3KCZrgH17WPH1kdzMoKUEvya',
+        'position': 'pc_aty_ban3_kaixue_test_b'
+      }
+    },
+    'component_type': 35,
+    'component_action': (u.de && u.de.REWARD) || 'task_center.reward',
+    'task_center': {
+      'task_id': task_id
     }
-}
-
-async function tcLottery(list) {
-    const tag = "任务中心抽奖";
-    const comp = (list || []).find((c) => c && c.lottery_v2 && Array.isArray(c.lottery_v2.lottery_list));
-    if (!comp) { $.results.push(`⚠️ ${tag}:未找到抽奖组件`); return; }
-    const sessions = comp.lottery_v2.lottery_list || [];
-    const sess = sessions.find((s) => s && s.session_id === TC.lottery_session) || sessions[0];
-    const times = (sess && sess.times) || 0;
-    if (times < 1) { $.results.push(`✅ ${tag}:今日暂无次数`); return; }
-    await drawLottery(tag, TC, comp, (sess && sess.session_id) || TC.lottery_session, times, true);
-}
-
-async function taskSignIn(uid) {
-    const tag = "每日签到";
-    try {
-        const di = await httpReq("GET", DAY_INFO);
-        const info = (JSON.parse(di.body).data || {}).info || {};
-        if (info.has_sign) {
-            $.results.push(`✅ ${tag}:已签到`);
-            return;
-        }
-
-        const ek = await httpReq("GET", ENC_KEY);
-        const pubKeyB64 = JSON.parse(ek.body).data;
-        if (!pubKeyB64) throw new Error(`公钥获取失败: ${ek.body.slice(0, 120)}`);
-
-        const aesKey = genAesKey();
-        const userId = typeof uid === "string" && /^\d+$/.test(uid) ? Number(uid) : uid;
-        const plain = JSON.stringify({ user_id: userId, platform: 32 });
-        const extra = aesEncrypt(plain, aesKey, aesKey.substr(0, 16));
-        const token = rsaEncryptB64(aesKey, pubKeyB64);
-
-        const body = JSON.stringify({ encrypt: true, extra, pay_origin: "ios_ucs_rwzx sign", channel: "" });
-        const r = await httpReq("POST", SIGN_IN, { body, token });
-        const j = safeJson(r.body);
-        if (j && j.result === "ok") {
-            const names = ((j.data || {}).rewards || []).map((x) => x.reward_name).filter(Boolean);
-            $.results.push(`✅ ${tag}:成功${names.length ? " " + names.join("/") : ""}`);
-        } else {
-            const st = classify(j && (j.ext_msg || j.msg), "已签到");
-            $.results.push(`${st.e} ${tag}:${st.t}`);
-            if (st.e !== "✅") debug(`${tag} 响应: ${r.body.slice(0, 300)}`);
-        }
-    } catch (e) {
-        $.results.push(`❌ ${tag}:异常`);
-        $.log(`[ERROR] ${tag}: ${e}`);
+  };
+  try {
+    var resp = await wps_req(u, 'POST',
+      'https://personal-act.wps.cn/activity-rubik/activity/component_action', headers, reqBody);
+    var response = resp && resp.json;
+    if (!response) throw new Error('响应非JSON：' + String((resp && resp.body) || '').slice(0, 120));
+    if (response.result === 'ok') {
+      var taskCenter = response.data.task_center;
+      if (taskCenter.success) {
+        var rewardMsg = '领取 [' + title + '] 奖励成功';
+        log('[用户' + u.user_id + '] ' + rewardMsg);
+        wps_opLog(u, rewardMsg);
+        return true;
+      }
+      var failMsg = '领取 [' + title + '] 奖励失败：' + taskCenter.reason;
+      log('[用户' + u.user_id + '] ' + failMsg);
+      wps_opLog(u, failMsg);
+      return false;
     }
+    var failMsg2 = '领取 [' + title + '] 奖励失败：' + JSON.stringify(response);
+    log('[用户' + u.user_id + '] ' + failMsg2);
+    wps_opLog(u, failMsg2);
+    return false;
+  } catch (e) {
+    var errMsg = '领取 [' + title + '] 奖励异常：' + wps_err(e);
+    log('[用户' + u.user_id + '] ' + errMsg);
+    wps_opLog(u, errMsg);
+    return false;
+  }
 }
 
-async function drawLottery(tag, cfg, node, sessionId, times, pc) {
-    const got = [];
-    for (let i = 0; i < Math.min(times, LOTTERY_MAX); i++) {
-        const reqObj = {
-            component_uniq_number: {
-                activity_number: cfg.activity_number,
-                page_number: cfg.page_number,
-                component_number: node.number,
-                component_node_id: node.component_node_id,
-                filter_params: cfg.filter,
-            },
-            component_type: node.type || 45,
-            component_action: "lottery_v2.exec",
-            lottery_v2: { session_id: sessionId },
-        };
-        const r = await httpReq("POST", COMPONENT, { body: JSON.stringify(reqObj), pc });
-        const j = safeJson(r.body);
-        const inner = (j && j.data && j.data.lottery_v2) || {};
-        if (j && j.result === "ok" && inner.success === true) {
-            got.push(inner.reward_name || "奖品");
-            await sleep(jitter([1, 2]));
-            continue;
+// ---------- task_info ----------
+// 返回 start_time(毫秒) + data.start_at, 失败返回 null
+async function wps_taskInfo(u, token) {
+  var headers = {
+    'accept': 'application/json, text/plain, */*',
+    'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
+    'priority': 'u=1, i',
+    'referer': 'https://personal-act.wps.cn/rubik2/portal/HD2025091109421588/YM2025091121369865?cs_from=android_ucsty_rwzx&positon=ad_rwzx_task',
+    'sec-ch-ua': '"Chromium";v="134", "Not:A-Brand";v="24", "Microsoft Edge";v="134"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'empty',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'same-origin',
+    'user-agent': wps_ua(u)
+  };
+  var startTime = Date.now();
+  var url = 'https://personal-act.wps.cn/activity-rubik/user/task_center/task_info' +
+    '?batch_tag=' + encodeURIComponent(startTime) +
+    '&token=' + encodeURIComponent(token);
+  try {
+    var resp = await wps_req(u, 'GET', url, headers);
+    var response = resp && resp.json;
+    if (!response) throw new Error('响应非JSON：' + String((resp && resp.body) || '').slice(0, 120));
+    if (response.result === 'ok') {
+      return startTime + response.data.start_at;
+    }
+    log(JSON.stringify(response));
+    return null;
+  } catch (e) {
+    log(wps_err(e));
+    return null;
+  }
+}
+
+// ---------- lottery_process ----------
+async function wps_lotteryProcess(u, task_list) {
+  if (!task_list || !task_list.length) return;
+  var skipKeywords = u.skip_keywords || ['邀请', 'PDF转换', 'PDF合并', '语音速记', '关注',
+    '消费', '开通会员', '认证', '上喜马拉雅', '微博', '苏宁易购', '添加'];
+  for (var idx = 0; idx < task_list.length; idx++) {
+    var task = task_list[idx];
+    var task_id = task.task_id;
+    var title = task.title;
+    var task_status = task.task_status;
+    if (task_status === 2) {
+      log('[用户' + u.user_id + '] 任务 [' + title + '] 已完成');
+      continue;
+    }
+    if (String(title).indexOf('浏览') >= 0) {
+      var token = await wps_commonComponentAction(u, task_id, title,
+        (u.de && u.de.START_TASK) || 'task_center.start');
+      if (token) {
+        var batch_tag = await wps_taskInfo(u, token);
+        if (!batch_tag) {
+          log('获取浏览任务信息失败，跳过');
+          continue;
         }
-        const st = classify(inner.send_msg || (j && j.msg), "次数用完");
-        if (got.length) {
-            $.results.push(`${st.e} ${tag}:抽 ${got.length} 次 ${got.join("/")}（${st.t}）`);
-        } else {
-            // 一次都没抽成 → 无论服务端说什么都不是正常收尾,统一用 ⚠️
-            $.results.push(`⚠️ ${tag}:未抽到（${st.t}）`);
+        // 原 Utils.r_sleep(10, 11): 长等待缩短为 3-5s(若服务端校验浏览时长可能失败)
+        await sleep(3000 + Math.floor(Math.random() * 2000));
+        var is_done1 = await wps_taskFinish(u, token, title, batch_tag);
+        if (is_done1) {
+          await sleep(800 + Math.floor(Math.random() * 500)); // 原 r_sleep(1)
+          await wps_commonRewardComponentAction(u, task_id, title);
         }
-        debug(`${tag} 响应: ${(r.body || "").slice(0, 200)}`);
+        await sleep(800 + Math.floor(Math.random() * 500)); // 原 r_sleep(1)
+      }
+      continue;
+    }
+    var skipped = false;
+    for (var s = 0; s < skipKeywords.length; s++) {
+      if (String(title).indexOf(skipKeywords[s]) >= 0) { skipped = true; break; }
+    }
+    if (skipped) {
+      log('[用户' + u.user_id + '] 跳过任务 [' + title + ']');
+      continue;
+    }
+    var is_done = await wps_commonComponentAction(u, task_id, title);
+    if (is_done) {
+      await sleep(800 + Math.floor(Math.random() * 500)); // 原 r_sleep(1)
+      await wps_commonRewardComponentAction(u, task_id, title);
+    }
+    await sleep(800 + Math.floor(Math.random() * 500)); // 原 r_sleep(1)
+  }
+}
+
+// ---------- task_finish ----------
+async function wps_taskFinish(u, token, title, batch_tag) {
+  var headers = {
+    'User-Agent': wps_ua(u),
+    'Accept': 'application/json, text/plain, */*',
+    'Content-Type': 'application/json',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-ch-ua': '"Google Chrome";v="129", "Not=A?Brand";v="8", "Chromium";v="129"',
+    'sec-ch-ua-mobile': '?0',
+    'origin': 'https://personal-act.wps.cn',
+    'sec-fetch-site': 'same-origin',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-dest': 'empty',
+    'referer': 'https://personal-act.wps.cn/rubik2/portal/HD2025031721339450/YM2025031721331326?cs_from=ad_ucsty_rwzx&position=ad_ucsty_rwzx',
+    'accept-language': 'zh-CN,zh;q=0.9',
+    'priority': 'u=1, i'
+  };
+  var reqBody = {
+    'batch_tag': batch_tag,
+    'token': token
+  };
+  try {
+    var resp = await wps_req(u, 'POST',
+      'https://personal-act.wps.cn/activity-rubik/user/task_center/task_finish', headers, reqBody);
+    var response = resp && resp.json;
+    if (!response) throw new Error('响应非JSON：' + String((resp && resp.body) || '').slice(0, 120));
+    if (response.result === 'ok') {
+      var rewardMsg = '完成任务 [' + title + '] 成功';
+      log('[用户' + u.user_id + '] ' + rewardMsg);
+      return true;
+    }
+    var failMsg = '任务 ' + title + ' 完成失败：' + JSON.stringify(response);
+    log('[用户' + u.user_id + '] ' + failMsg);
+    wps_opLog(u, failMsg);
+    return false;
+  } catch (e) {
+    var errMsg = '任务 ' + title + ' 完成失败：' + wps_err(e);
+    log('[用户' + u.user_id + '] ' + errMsg);
+    wps_opLog(u, errMsg);
+    return false;
+  }
+}
+
+// ---------- fragment_collect_sign_in ----------
+async function wps_fragmentCollectSignIn(u) {
+  var headers = {
+    'accept': 'application/json, text/plain, */*',
+    'accept-language': 'zh-CN,zh;q=0.9',
+    'cache-control': 'no-cache',
+    'content-type': 'application/json',
+    'origin': 'https://personal-act.wps.cn',
+    'pragma': 'no-cache',
+    'priority': 'u=1, i',
+    'referer': 'https://personal-act.wps.cn/rubik2/portal/HD2025031721339450/YM2025031721331326?cs_from=ad_ucsty_rwzx&position=ad_ucsty_rwzx',
+    'sec-ch-ua': '"Google Chrome";v="129", "Not=A?Brand";v="8", "Chromium";v="129"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'empty',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'same-origin',
+    'x-act-csrf-token': wps_csrf(u)
+  };
+  var now = new Date(); // 本地日期, 同 Python datetime.now()
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  var sign_date = now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate());
+  var reqBody = {
+    'component_uniq_number': {
+      'activity_number': 'HD2025031721339450',
+      'page_number': 'YM2025031721331326',
+      'component_number': 'ZJ2025061815363325',
+      'component_node_id': 'FN1750234948dBVL',
+      'filter_params': {
+        'cs_from': 'ad_ucsty_rwzx',
+        'position': 'ad_ucsty_rwzx'
+      }
+    },
+    'component_type': 42,
+    'component_action': 'fragment_collect.sign_in',
+    'fragment_collect': {
+      'sign_date': sign_date,
+      'series_id': '',
+      'is_new_sign_series': true
+    }
+  };
+  try {
+    var resp = await wps_req(u, 'POST',
+      'https://personal-act.wps.cn/activity-rubik/activity/component_action', headers, reqBody);
+    var jsonData = resp && resp.json;
+    if (!jsonData) throw new Error('响应非JSON：' + String((resp && resp.body) || '').slice(0, 120));
+    if (jsonData.result === 'ok') {
+      var success = jsonData.data.fragment_collect.success;
+      var rewards = jsonData.data.fragment_collect.reason;
+      if (success) {
+        var signMsg = '天天领福利签到成功：' + rewards;
+        log('[用户' + u.user_id + '] ' + signMsg);
+        wps_opLog(u, signMsg);
+        return true;
+      }
+      var failMsg = '天天领福利签到失败：' + rewards;
+      log('[用户' + u.user_id + '] ' + failMsg);
+      wps_opLog(u, failMsg);
+      return false;
+    }
+    var _msg = jsonData.msg || '';
+    var signMsg2 = String(_msg).indexOf('Duplicate entry') >= 0
+      ? '天天领福利-今日已签到'
+      : '天天领福利签到失败：' + _msg;
+    log('[用户' + u.user_id + '] ' + signMsg2);
+    wps_opLog(u, signMsg2);
+    return false;
+  } catch (e) {
+    log(wps_err(e));
+    var errMsg = '天天领福利签到失败：' + wps_err(e);
+    wps_opLog(u, errMsg);
+    return false;
+  }
+}
+
+// ---------- lottery_v22(天天领福利抽奖, session_id=3001) ----------
+async function wps_lotteryV22(u) {
+  var headers = {
+    'accept': 'application/json, text/plain, */*',
+    'accept-language': 'zh-CN,zh;q=0.9',
+    'cache-control': 'no-cache',
+    'content-type': 'application/json',
+    'origin': 'https://personal-act.wps.cn',
+    'pragma': 'no-cache',
+    'priority': 'u=1, i',
+    'referer': 'https://personal-act.wps.cn/rubik2/portal/HD2025031721339450/YM2025031721331326?cs_from=ad_ucsty_rwzx&position=ad_ucsty_rwzx',
+    'sec-ch-ua': '"Google Chrome";v="129", "Not=A?Brand";v="8", "Chromium";v="129"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'empty',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'same-origin',
+    'x-act-csrf-token': wps_csrf(u)
+  };
+  var reqBody = {
+    'component_uniq_number': {
+      'activity_number': 'HD2025031721339450',
+      'page_number': 'YM2025031721331326',
+      'component_number': 'ZJ2025092916515917',
+      'component_node_id': 'FN1761875116m2x8',
+      'filter_params': {
+        'cs_from': 'ad_ucsty_rwzx',
+        'position': 'ad_ucsty_rwzx'
+      }
+    },
+    'component_type': 45,
+    'component_action': 'lottery_v2.exec',
+    'lottery_v2': {
+      'session_id': 3001
+    }
+  };
+  try {
+    var resp = await wps_req(u, 'POST',
+      'https://personal-act.wps.cn/activity-rubik/activity/component_action', headers, reqBody);
+    var jsonData = resp && resp.json;
+    if (!jsonData) throw new Error('响应非JSON：' + String((resp && resp.body) || '').slice(0, 120));
+    if (jsonData.result === 'ok') {
+      var reward_name = jsonData.data.lottery_v2.reward_name;
+      var lotteryMsg = '天天领福利抽奖成功：' + reward_name;
+      log('[用户' + u.user_id + '] ' + lotteryMsg);
+      wps_opLog(u, lotteryMsg);
+      return true;
+    }
+    var failMsg = '天天领福利抽奖失败：' + (jsonData.msg || '未知错误');
+    log('[用户' + u.user_id + '] ' + failMsg);
+    wps_opLog(u, failMsg);
+    return null;
+  } catch (e) {
+    var errMsg = '天天领福利抽奖异常：' + wps_err(e);
+    log('[用户' + u.user_id + '] ' + errMsg);
+    wps_opLog(u, errMsg);
+    return false;
+  }
+}
+
+// ---------- lottery_v2(任务中心抽奖, session_id=2) ----------
+async function wps_lotteryV2(u) {
+  var headers = {
+    'sec-ch-ua-platform': '"Windows"',
+    'Referer': 'https://personal-act.wps.cn/rubik2/portal/HD2025031821201822/YM2025040908558269?cs_from=web_vipcenter_banner_inpublic&mk_key=4b9deqIfqNO3KCZrgH17WPH1kdzMoKUEvya&position=pc_aty_ban3_kaixue_test_b',
+    'sec-ch-ua': '"Chromium";v="134", "Not:A-Brand";v="24", "Microsoft Edge";v="134"',
+    'sec-ch-ua-mobile': '?0',
+    'User-Agent': wps_ua(u),
+    'Accept': 'application/json, text/plain, */*',
+    'Content-Type': 'application/json',
+    'X-Act-Csrf-Token': wps_csrf(u)
+  };
+  var reqBody = {
+    'component_uniq_number': {
+      'activity_number': 'HD2025031821201822',
+      'page_number': 'YM2025040908558269',
+      'component_number': 'ZJ2025092916516585',
+      'component_node_id': 'FN1762345949vdR1',
+      'filter_params': {
+        'cs_from': 'web_vipcenter_banner_inpublic',
+        'mk_key': '4b9deqIfqNO3KCZrgH17WPH1kdzMoKUEvya',
+        'position': 'pc_aty_ban3_kaixue_test_b'
+      }
+    },
+    'component_type': 45,
+    'component_action': 'lottery_v2.exec',
+    'lottery_v2': {
+      'session_id': 2
+    }
+  };
+  try {
+    var resp = await wps_req(u, 'POST',
+      'https://personal-act.wps.cn/activity-rubik/activity/component_action', headers, reqBody);
+    var jsonData = resp && resp.json;
+    if (!jsonData) throw new Error('响应非JSON：' + String((resp && resp.body) || '').slice(0, 120));
+    if (jsonData.result === 'ok') {
+      var reward_name = jsonData.data.lottery_v2.reward_name;
+      var lotteryMsg = '抽奖成功：' + reward_name;
+      log('[用户' + u.user_id + '] ' + lotteryMsg);
+      wps_opLog(u, lotteryMsg);
+      return true;
+    }
+    var failMsg = '抽奖失败：' + (jsonData.msg || '未知错误');
+    log('[用户' + u.user_id + '] ' + failMsg);
+    wps_opLog(u, failMsg);
+    return null;
+  } catch (e) {
+    var errMsg = '抽奖异常：' + wps_err(e);
+    log('[用户' + u.user_id + '] ' + errMsg);
+    wps_opLog(u, errMsg);
+    return false;
+  }
+}
+
+// WPS part2：page_info / page_info2 / page_info3 / components_action2 / lottery_exec / done_task2_handler
+// 移植自 part2.py（RNL 类方法）。约定：u={cookie,ref,mobile,logs:[],log(msg)}，
+// self.user_id -> u.userId（无则 u.mobile），self.operation_logs -> u.logs，logger -> log()，
+// self.de['REWARD'] = 'task_center.reward'（原 __init__ 定义，此处内联）。
+// 原 RnlRequest 会话默认带 User-Agent，故每个请求头都补上同一 UA；Cookie 统一取 u.cookie。
+
+async function wps_pageInfo(u) {
+  const uid = u.userId != null ? u.userId : (u.mobile || '');
+  const headers = {
+    'accept': 'application/json, text/plain, */*',
+    'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
+    'priority': 'u=1, i',
+    'referer': 'https://personal-act.wps.cn/rubik2/portal/HD2025031821201822/YM2025040908558269?cs_from=web_vipcenter_banner_inpublic&mk_key=4b9deqIfqNO3KCZrgH17WPH1kdzMoKUEvya&position=pc_aty_ban3_kaixue_test_b',
+    'sec-ch-ua': '"Chromium";v="134", "Not:A-Brand";v="24", "Microsoft Edge";v="134"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'empty',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'same-origin',
+    'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Edg/134.0.0.0',
+    'Cookie': u.cookie,
+  };
+  try {
+    const r = await req('GET',
+      'https://personal-act.wps.cn/activity-rubik/activity/page_info?activity_number=HD2025031821201822&page_number=YM2025040908558269&filter_params=%7B%22cs_from%22:%22web_vipcenter_banner_inpublic%22,%22mk_key%22:%224b9deqIfqNO3KCZrgH17WPH1kdzMoKUEvya%22,%22position%22:%22pc_aty_ban3_kaixue_test_b%22%7D',
+      headers);
+    const response = r.json;
+    if (!response) throw new Error('响应非JSON: ' + String(r.body || '').slice(0, 120));
+    if (response.result === 'ok') {
+      let lotteryTimes = null;
+      let userIntegral = null;
+      let taskList = null;
+      for (const item of response.data) {
+        if (lotteryTimes === null) {
+          if (item.type === 45 && item.lottery_v2) {
+            for (const session of (item.lottery_v2.lottery_list || [])) {
+              if (session.session_id === 2) {
+                lotteryTimes = session.times;
+                continue;
+              }
+            }
+          }
+        }
+        if (userIntegral === null) {
+          if (item.task_center_user_info) {
+            userIntegral = item.task_center_user_info.integral;
+          } else if (item.integral_waterfall) {
+            userIntegral = item.integral_waterfall.user_integral;
+          }
+        }
+        if (taskList === null) {
+          if (item.task_center) {
+            taskList = item.task_center.task_list;
+          }
+        }
+        if (lotteryTimes && userIntegral && taskList) break;
+      }
+      log('[用户' + uid + '] 积分：' + userIntegral + '，抽奖次数：' + lotteryTimes);
+      return {
+        lottery_times: lotteryTimes,
+        user_integral: userIntegral,
+        task_list: taskList,
+      };
+    }
+    return null; // 原版 result!=ok 时隐式返回 None
+  } catch (e) {
+    log('[用户' + uid + '] 获取用户信息异常：' + (e && e.message ? e.message : e));
+    return null;
+  }
+}
+
+async function wps_pageInfo2(u) {
+  const headers = {
+    'accept': 'application/json, text/plain, */*',
+    'accept-language': 'zh-CN,zh;q=0.9',
+    'cache-control': 'no-cache',
+    'pragma': 'no-cache',
+    'priority': 'u=1, i',
+    'referer': 'https://personal-act.wps.cn/rubik2/portal/HD2025031010408781/YM2025061216463517?cs_from=xinchao_activity_lottery&position=xinchao_bgzs_autoreply_2148_cj',
+    'sec-ch-ua': '"Google Chrome";v="129", "Not=A?Brand";v="8", "Chromium";v="129"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'empty',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'same-origin',
+    'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Edg/134.0.0.0',
+    'Cookie': u.cookie,
+  };
+  try {
+    const r = await req('GET',
+      'https://personal-act.wps.cn/activity-rubik/activity/page_info?activity_number=HD2025031010408781&page_number=YM2025061216463517&filter_params=%7B%22cs_from%22:%22xinchao_activity_lottery%22,%22position%22:%22xinchao_bgzs_autoreply_2148_cj%22%7D',
+      headers);
+    const response = r.json;
+    if (!response) throw new Error('响应非JSON: ' + String(r.body || '').slice(0, 120));
+    let taskList = null;
+    let lotteryTimes = null;
+    // 原版不判断 result，直接遍历 data（data 缺失即抛错走 catch 返回 null）
+    for (const item of response.data) {
+      if ('task_center' in item && item.task_center && 'task_list' in item.task_center) {
+        taskList = item.task_center.task_list;
+      }
+      if ('lottery' in item && item.lottery) {
+        const lottery = item.lottery;
+        if (Array.isArray(lottery.rewards) && lottery.rewards.length > 0) {
+          const firstReward = lottery.rewards[0];
+          if ('times' in firstReward) {
+            lotteryTimes = firstReward.times;
+          }
+        }
+      }
+      if (lotteryTimes != null && taskList != null) break;
+    }
+    return {
+      task_list: taskList,
+      lottery_times: lotteryTimes,
+    };
+  } catch (e) {
+    log(String(e && e.message ? e.message : e));
+    return null;
+  }
+}
+
+async function wps_pageInfo3(u) {
+  const uid = u.userId != null ? u.userId : (u.mobile || '');
+  const headers = {
+    'accept': 'application/json, text/plain, */*',
+    'accept-language': 'zh-CN,zh;q=0.9',
+    'cache-control': 'no-cache',
+    'pragma': 'no-cache',
+    'priority': 'u=1, i',
+    'referer': 'https://personal-act.wps.cn/rubik2/portal/HD2025031721339450/YM2025031721331326?cs_from=ad_ucsty_rwzx&position=ad_ucsty_rwzx',
+    'sec-ch-ua': '"Google Chrome";v="129", "Not=A?Brand";v="8", "Chromium";v="129"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'empty',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'same-origin',
+    'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Edg/134.0.0.0',
+    'Cookie': u.cookie,
+  };
+  try {
+    const r = await req('GET',
+      'https://personal-act.wps.cn/activity-rubik/activity/page_info?activity_number=HD2025031721339450&page_number=YM2025031721331326&filter_params=%7B%22cs_from%22:%22ad_ucsty_rwzx%22,%22position%22:%22ad_ucsty_rwzx%22%7D',
+      headers);
+    const response = r.json;
+    if (!response) throw new Error('响应非JSON: ' + String(r.body || '').slice(0, 120));
+    if (response.result === 'ok') {
+      let lotteryTimes = null;
+      for (const item of response.data) {
+        if (item.lottery_v2) {
+          for (const session of (item.lottery_v2.lottery_list || [])) {
+            if (session.times) {
+              lotteryTimes = session.times;
+              break; // 只跳出内层，外层后续 item 仍可覆盖（与原版一致）
+            }
+          }
+        }
+      }
+      return { lottery_times: lotteryTimes };
+    }
+    return null; // 原版 result!=ok 时隐式返回 None
+  } catch (e) {
+    log('[用户' + uid + '] 获取用户信息异常：' + (e && e.message ? e.message : e));
+    return null;
+  }
+}
+
+async function wps_componentsAction2(u, taskId, title) {
+  const uid = u.userId != null ? u.userId : (u.mobile || '');
+  const headers = {
+    'accept': 'application/json, text/plain, */*',
+    'accept-language': 'zh-CN,zh;q=0.9',
+    'cache-control': 'no-cache',
+    'content-type': 'application/json',
+    'origin': 'https://personal-act.wps.cn',
+    'pragma': 'no-cache',
+    'priority': 'u=1, i',
+    'referer': 'https://personal-act.wps.cn/rubik2/portal/HD2025031010408781/YM2025061216463517?cs_from=xinchao_activity_lottery&position=xinchao_bgzs_autoreply_2148_cj',
+    'sec-ch-ua': '"Google Chrome";v="129", "Not=A?Brand";v="8", "Chromium";v="129"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'empty',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'same-origin',
+    'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Edg/134.0.0.0',
+    'Cookie': u.cookie,
+  };
+  const jsonData = {
+    component_uniq_number: {
+      activity_number: 'HD2025031010408781',
+      page_number: 'YM2025061216463517',
+      component_number: 'ZJ2024083022083755',
+      component_node_id: 'FN1740387182DaYX',
+    },
+    component_type: 14,
+    component_action: 'task_center.reward', // self.de['REWARD']
+    task_center: { task_id: taskId },
+  };
+  try {
+    const r = await req('POST',
+      'https://personal-act.wps.cn/activity-rubik/activity/component_action',
+      headers, jsonData);
+    const response = r.json;
+    if (!response) throw new Error('响应非JSON: ' + String(r.body || '').slice(0, 120));
+    if (response.result === 'ok') {
+      const taskCenter = response.data.task_center;
+      if (taskCenter.success) {
+        const rewardMsg = '领取 [' + title + '] 奖励成功';
+        log('[用户' + uid + '] ' + rewardMsg);
+        u.logs.push(rewardMsg);
+        return true;
+      }
+      const rewardMsg = '领取 [' + title + '] 奖励失败：' + taskCenter.reason;
+      log('[用户' + uid + '] ' + rewardMsg);
+      u.logs.push(rewardMsg);
+      return false;
+    }
+    const rewardMsg = '领取 [' + title + '] 奖励失败：' + JSON.stringify(response);
+    log('[用户' + uid + '] ' + rewardMsg);
+    u.logs.push(rewardMsg);
+    return false;
+  } catch (e) {
+    const rewardMsg = '领取 [' + title + '] 奖励异常：' + (e && e.message ? e.message : e);
+    log('[用户' + uid + '] ' + rewardMsg);
+    u.logs.push(rewardMsg);
+    return false;
+  }
+}
+
+async function wps_lotteryExec(u) {
+  const uid = u.userId != null ? u.userId : (u.mobile || '');
+  const headers = {
+    'accept': 'application/json, text/plain, */*',
+    'accept-language': 'zh-CN,zh;q=0.9',
+    'cache-control': 'no-cache',
+    'content-type': 'application/json',
+    'origin': 'https://personal-act.wps.cn',
+    'pragma': 'no-cache',
+    'priority': 'u=1, i',
+    'referer': 'https://personal-act.wps.cn/rubik2/portal/HD2025031010408781/YM2025061216463517?cs_from=xinchao_activity_lottery&position=xinchao_bgzs_autoreply_2148_cj',
+    'sec-ch-ua': '"Google Chrome";v="129", "Not=A?Brand";v="8", "Chromium";v="129"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'empty',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'same-origin',
+    'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Edg/134.0.0.0',
+    'Cookie': u.cookie,
+  };
+  const jsonData = {
+    component_uniq_number: {
+      activity_number: 'HD2025031010408781',
+      page_number: 'YM2025061216463517',
+      component_number: 'ZJ2024083022081230',
+      component_node_id: 'FN1741940010rC4c',
+    },
+    component_type: 2,
+    component_action: 'lottery.exec',
+    lottery: {
+      pay_source: '',
+      integral_source: '',
+      position: 'bgzs_tasks_cj',
+      source: '',
+      ids: '1115,1119,1116,1117,1120,1121,1122,1118',
+      sign: '',
+    },
+  };
+  try {
+    const r = await req('POST',
+      'https://personal-act.wps.cn/activity-rubik/activity/component_action',
+      headers, jsonData);
+    const respJson = r.json;
+    if (!respJson) throw new Error('响应非JSON: ' + String(r.body || '').slice(0, 120));
+    if (respJson.result === 'ok') {
+      const rewardName = respJson.data.lottery.name;
+      const lotteryMsg = '抽奖成功：' + rewardName;
+      log('[用户' + uid + '] ' + lotteryMsg);
+      u.logs.push(lotteryMsg);
+      return true;
+    }
+    const lotteryMsg = '抽奖失败：' + (respJson.msg != null ? respJson.msg : '未知错误');
+    log('[用户' + uid + '] ' + lotteryMsg);
+    u.logs.push(lotteryMsg);
+    return null; // 原版失败返回 None，异常返回 False，调用方需区分
+  } catch (e) {
+    const lotteryMsg = '抽奖异常：' + (e && e.message ? e.message : e);
+    log('[用户' + uid + '] ' + lotteryMsg);
+    u.logs.push(lotteryMsg);
+    return false;
+  }
+}
+
+async function wps_doneTask2Handler(u, taskList2, firstTask) {
+  if (firstTask === undefined) firstTask = false;
+  const uid = u.userId != null ? u.userId : (u.mobile || '');
+  for (const t2 of taskList2) {
+    const taskId = t2.task_id;
+    const title = t2.title;
+    const taskStatus = t2.task_status;
+    if (taskStatus === 1) {
+      log('[用户' + uid + '] 任务 [' + title + '] 已完成');
+      continue;
+    }
+    if (firstTask) {
+      if (title.indexOf('每日访问当前活动') !== -1) {
+        await wps_componentsAction2(u, taskId, title);
+        await sleep(2000 + Math.random() * 1000); // 原 Utils.r_sleep(2) = 随机 2~3s
         return;
+      }
+    } else {
+      if (title.indexOf('每日访问当前活动') !== -1) continue;
+      await wps_componentsAction2(u, taskId, title);
+      await sleep(2000 + Math.random() * 1000); // 原 Utils.r_sleep(2) = 随机 2~3s
     }
-    $.results.push(`✅ ${tag}:抽 ${got.length} 次${got.length ? " " + got.join("/") : ""}`);
+  }
 }
 
-async function fetchPageInfo(cfg, pc) {
-    const filter = encodeURIComponent(JSON.stringify(cfg.filter));
-    const pi = await httpReq("GET",
-        `${PAGE_INFO}?activity_number=${cfg.activity_number}&page_number=${cfg.page_number}&filter_params=${filter}`,
-        { pc });
-    const pj = safeJson(pi.body);
-    if (!pj || pj.result !== "ok" || !Array.isArray(pj.data)) {
-        debug(`page_info 异常(${cfg.activity_number}): ${(pi.body || "").slice(0, 300)}`);
-        return null;
+// ===== WPS part3：挑战计划 + 单账号主流程（移植自 Python v4.10 challenge_*/main/read_users_from_env）=====
+// 约定：全局 log/sleep(ms)/req(method,url,headers,body)->{status,headers,body,json}
+// u = {cookie, ref, mobile, logs:[], log(msg)}；其它模块函数 wps_ 前缀驼峰（wps_pageInfo 等）
+// 本片段只定义函数，不顶层执行；多账号入口/推送由拼接方负责。
+// 跳过：applet_sign（超级会员小程序，依赖 YYB 协议）、代理模块（RnlProxy）。
+
+const WPS_DE = {
+  PROMOTIONAL_MATERIAL: 'task_center.promotional_material',
+  START_TASK: 'task_center.start',
+  FINISH: 'task_center.finish',
+  TOKEN_FINISH: 'task_center.token_finish',
+  REWARD: 'task_center.reward',
+};
+const WPS_SKIP_KEYWORDS = ['邀请', 'PDF转换', 'PDF合并', '语音速记', '关注',
+  '消费', '开通会员', '认证', '上喜马拉雅', '微博', '苏宁易购', '添加'];
+const WPS_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Edg/134.0.0.0';
+
+// Python global_config 默认值；可用 u.config / u.globalConfig 逐项覆盖
+function wps_globalConfig(u) {
+  const cfg = {
+    task_center: true,        // WPS任务中心
+    fragment_collect: false,  // 办公助手 2026.03.16结束
+    lottery3: true,           // 天天领福利
+    svip_applet: !!(u && u.ref), // 超级会员applet（Loon版跳过，见 wps_main）
+    challenge: true,          // WPS挑战计划
+  };
+  const over = (u && (u.config || u.globalConfig)) || {};
+  for (const k in over) cfg[k] = over[k];
+  return cfg;
+}
+function wps_cookieVal(u, name) {
+  if (!u) return '';
+  if (u[name]) return String(u[name]);
+  const m = String(u.cookie || '').match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
+  return m ? m[1].trim() : '';
+}
+function wps_uid(u) { return (u && (u.user_id || u.uid || u.mobile)) || wps_cookieVal(u, 'uid') || '未知'; }
+// operation_logs：进 u.logs（汇总推送用）+ 控制台；纯 info 只走 log()，与 Python 一致
+function wps_op(u, msg) {
+  if (u) { if (!Array.isArray(u.logs)) u.logs = []; u.logs.push(msg); }
+  log(msg);
+}
+// Utils.r_sleep(s)：随机 s ~ s+1 秒
+function wps_rSleep(s) { return sleep(Math.round(((s == null ? 1 : s) + Math.random()) * 1000)); }
+// wps_err 见 part1
+
+// challenge_component_action(title, task_id, component_action=None, action_name=None)
+async function wps_challengeComponentAction(u, title, task_id, component_action, action_name) {
+  if (!Array.isArray(u.logs)) u.logs = [];
+  component_action = component_action || WPS_DE.FINISH;
+  if (!action_name) {
+    if (component_action === WPS_DE.FINISH) action_name = '完成';
+    else if (component_action === WPS_DE.REWARD) action_name = '领取';
+  }
+  const headers = {
+    'accept': 'application/json, text/plain, */*',
+    'accept-language': 'zh-CN,zh;q=0.9',
+    'content-type': 'application/json',
+    'origin': 'https://personal-act.wps.cn',
+    'priority': 'u=1, i',
+    'referer': 'https://personal-act.wps.cn/rubik2/portal/HD2025121517384715/YM2025121517381164?cs_from=pc_ucsty_rwzx_task&position=pc_rwzx_task',
+    'sec-ch-ua': '"Google Chrome";v="129", "Not=A?Brand";v="8", "Chromium";v="129"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'empty',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'same-origin',
+    'user-agent': (u && u.userAgent) || WPS_UA,
+    'x-act-csrf-token': wps_cookieVal(u, 'act_csrf_token'),
+    'Cookie': (u && u.cookie) || '',
+  };
+  const json_data = {
+    'component_uniq_number': {
+      'activity_number': 'HD2025121517384715',
+      'page_number': 'YM2025121517381164',
+      'component_number': 'ZJ2025031817022062',
+      'component_node_id': 'FN17642133971jKe',
+      'filter_params': { 'cs_from': 'pc_ucsty_rwzx_task', 'position': 'pc_rwzx_task' },
+    },
+    'component_type': 35,
+    'component_action': component_action,
+    'task_center': { 'task_id': task_id },
+  };
+  try {
+    const r = await req('POST', 'https://personal-act.wps.cn/activity-rubik/activity/component_action',
+      headers, JSON.stringify(json_data));
+    const response = r && r.json;
+    if (response && response.result === 'ok') {
+      const task_center = (response.data && response.data.task_center) || {};
+      if (task_center.success) {
+        const task_msg = `${action_name}任务 [${title}] 成功`;
+        log(`[用户${wps_uid(u)}] ${task_msg}`);
+        if (action_name === '领取') u.logs.push(task_msg);
+        return task_center.token || true;
+      }
+      const task_msg = `${action_name}任务 [${title}] 失败：${task_center.reason}`;
+      log(`[用户${wps_uid(u)}] ${task_msg}`); u.logs.push(task_msg);
+      return false;
     }
-    return pj.data;
+    const task_msg = `${action_name}任务 [${title}] 失败：${JSON.stringify(response)}`;
+    log(`[用户${wps_uid(u)}] ${task_msg}`); u.logs.push(task_msg);
+    return false;
+  } catch (e) {
+    const task_msg = `${action_name}任务 [${title}] 异常：${wps_err(e)}`;
+    log(`[用户${wps_uid(u)}] ${task_msg}`); u.logs.push(task_msg);
+    return false;
+  }
 }
-function findComp(list, number, node) {
-    return (list || []).find((c) => c && c.number === number && (!node || c.component_node_id === node)) || null;
-}
 
-async function taskHot() {
-    const tag = "限量爆款";
-    const comp = COMPONENTS.hot;
-    try {
-        const list = await fetchPageInfo(FLZX);
-        if (!list) { $.results.push(`❌ ${tag}:page_info 无响应`); return; }
-        const node = findComp(list, comp.component_number, comp.component_node_id);
-        const ps = (node && node.privilege_select) || {};
-        const details = ps.privilege_select_details || [];
-        if (!details.length) { $.results.push(`⚠️ ${tag}:未找到爆款组件(可能已换期,需重抓)`); return; }
-
-        if (ps.select_reach_limit) { $.results.push(`✅ ${tag}:已领取(今日已选)`); return; }
-
-        const score = (d) => (d.privilege_type === "privilege" ? 10000 : 0) + (d.hours || 0) * 100 + (d.nums || 0);
-        const ranked = details.slice().sort((a, b) => score(b) - score(a));
-
-        let done = false;
-        let lastReason = "";
-        for (const d of ranked) {
-            const reqObj = {
-                component_uniq_number: {
-                    activity_number: FLZX.activity_number,
-                    page_number: FLZX.page_number,
-                    component_number: comp.component_number,
-                    component_node_id: comp.component_node_id,
-                },
-                component_type: comp.type,
-                component_action: "privilege_select.exec",
-                    privilege_select: { group_id: d.group_id, privilege_id: d.privilege_id },
-            };
-            const r = await httpReq("POST", COMPONENT, { body: JSON.stringify(reqObj) });
-            const j = safeJson(r.body);
-            const inner = (j && j.data && j.data.privilege_select) || {};
-            if (j && j.result === "ok" && inner.success === true) {
-                $.results.push(`✅ ${tag}:成功 ${d.title || "pid " + d.privilege_id}`);
-                done = true;
-                break;
-            }
-            lastReason = inner.reason || (j && (j.msg || j.ext_msg)) || "";
-            debug(`${tag} ${d.title}(pid ${d.privilege_id})未中: ${(r.body || "").slice(0, 200)}`);
+// challenge_page_info() -> {task_list, lottery_times} | null
+// 注：Python 原版 lottery_times 从未赋值恒为 None，此处原样保留 null。
+async function wps_challengePageInfo(u) {
+  const headers = {
+    'accept': 'application/json, text/plain, */*',
+    'accept-language': 'zh-CN,zh;q=0.9',
+    'priority': 'u=1, i',
+    'referer': 'https://personal-act.wps.cn/rubik2/portal/HD2025121517384715/YM2025121517381164?cs_from=pc_ucsty_rwzx_task&position=pc_rwzx_task',
+    'sec-ch-ua': '"Google Chrome";v="129", "Not=A?Brand";v="8", "Chromium";v="129"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'empty',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-site': 'same-origin',
+    'user-agent': (u && u.userAgent) || WPS_UA,
+    'Cookie': (u && u.cookie) || '',
+  };
+  try {
+    const r = await req('GET',
+      'https://personal-act.wps.cn/activity-rubik/activity/page_info?activity_number=HD2025121517384715&page_number=YM2025121517381164&filter_params=%7B%22cs_from%22:%22pc_ucsty_rwzx_task%22,%22position%22:%22pc_rwzx_task%22%7D',
+      headers, null);
+    const response = r && r.json;
+    if (response && response.result === 'ok') {
+      const lottery_times = null;
+      let task_list = null;
+      for (const item of (Array.isArray(response.data) ? response.data : [])) {
+        if (item && item.task_center) {
+          const _task_list = item.task_center.task_list || [];
+          if (_task_list.length) task_list = _task_list;
         }
-        if (!done) {
-            const st = classify(lastReason, "已完成");
-            $.results.push(`⚠️ ${tag}:未领到${lastReason ? "（" + st.t + "）" : ""}`);
-        }
-    } catch (e) {
-        $.results.push(`❌ ${tag}:异常`);
-        $.log(`[ERROR] ${tag}: ${e}`);
+        if (task_list && lottery_times) break;
+      }
+      return { task_list: task_list, lottery_times: lottery_times };
     }
+    return null; // Python: result != ok 时隐式返回 None
+  } catch (e) {
+    log(`[用户${wps_uid(u)}] 获取WPS挑战计划任务列表异常：${wps_err(e)}`);
+    return null;
+  }
 }
 
-async function taskFragment() {
-    const tag = "打卡领会员";
-    const comp = COMPONENTS.fragment;
-    try {
-        const today = beijingDate();
-
-        const list = await fetchPageInfo(FLZX);
-        const node = findComp(list, comp.component_number);
-        if (!node) {
-            $.results.push(`⚠️ ${tag}:未取到序列状态,跳过(避免误清零连续天数)`);
-            debug(`${tag} page_info 未含 fragment 组件 ${comp.component_number}`);
-            return;
-        }
-        const fc = node.fragment_collect || {};
-        const seriesId = fc.sign_series_id || "";
-        const records = fc.sign_records || [];
-        debug(`${tag} 读到 series_id=${seriesId || "(空)"} records=${records.map((r) => r.sign_date + ":" + r.sign_status).join(",")}`);
-
-        const todayRec = records.find((r) => r && r.sign_date === today);
-        if (todayRec && todayRec.sign_status === "signed") {
-            $.results.push(`✅ ${tag}:已打卡`);
-            return;
-        }
-
-        const diag = `序列 ${seriesId || "(空)"} · 读到 ${records.length} 天${records.length ? " " + records.slice(-4).map((x) => String(x.sign_date).slice(5) + (x.sign_status === "signed" ? "✓" : "✗")).join(" ") : ""}`;
-
-        let res = await signFragment(today, seriesId, !seriesId);
-        let usedNew = !seriesId;
-        if (!res.ok && /not in se/i.test(res.msg)) {
-            debug(`${tag} 原序列被拒(${res.msg}),改用新序列重试`);
-            res = await signFragment(today, "", true);
-            usedNew = true;
-        }
-
-        const st = classify(res.msg, "已打卡");
-        if (res.ok) {
-            $.results.push(`✅ ${tag}:成功${usedNew && seriesId ? "(原序列已断,开新序列)" : usedNew ? "(新序列)" : ""}`);
-        } else {
-            $.results.push(`${st.e} ${tag}:${st.t}`);
-            $.results.push(`   ↳ ${diag}`);
-            if (st.e !== "✅") debug(`${tag} 响应: ${String(res.raw).slice(0, 300)}`);
-        }
-    } catch (e) {
-        $.results.push(`❌ ${tag}:异常`);
-        $.log(`[ERROR] ${tag}: ${e}`);
+// challenge_exec(task_list)
+async function wps_challengeExec(u, task_list) {
+  if (!task_list || !task_list.length) return;
+  const skip = (u && u.skip_keywords) || WPS_SKIP_KEYWORDS;
+  for (const task of task_list) {
+    const task_id = task.task_id, title = task.title || '', task_status = task.task_status;
+    if (task_status === 2) { log(`[用户${wps_uid(u)}] 任务 [${title}] 已完成`); continue; }
+    if (skip.some(k => title.indexOf(k) !== -1)) { log(`[用户${wps_uid(u)}] 跳过任务 [${title}]`); continue; }
+    const is_done = await wps_challengeComponentAction(u, title, task_id, WPS_DE.FINISH);
+    if (is_done) {
+      await wps_rSleep(1);
+      await wps_challengeComponentAction(u, title, task_id, WPS_DE.REWARD);
     }
+    await wps_rSleep(1);
+  }
 }
 
-async function signFragment(signDate, seriesId, isNew) {
-    const comp = COMPONENTS.fragment;
-    const reqObj = {
-        component_uniq_number: {
-            activity_number: FLZX.activity_number,
-            page_number: FLZX.page_number,
-            component_number: comp.component_number,
-            component_node_id: comp.component_node_id,
-        },
-        component_type: comp.type,
-        component_action: "fragment_collect.sign_in",
-        fragment_collect: { sign_date: signDate, series_id: seriesId, is_new_sign_series: isNew },
+// read_users_from_env()：Loon 无环境变量，改为解析传入字符串（每行 备注#ref#cookie，无ref写 备注##cookie）
+// 返回 [{username, ref, cookie, is_applet}]；cookie 中若含 # 一并保留（Python 原版会截断，此处不截）。
+function wps_readUsersFromEnv(str) {
+  const users = [];
+  for (const line of String(str || '').trim().split('\n')) {
+    if (!line.trim()) continue;
+    const parts = line.split('#');
+    if (parts.length < 3) {
+      log(`忽略格式错误配置行：${line}，格式必须：备注#ref#cookie，无ref写备注##cookie`);
+      continue;
+    }
+    const user_info = {
+      username: parts[0].trim(),
+      ref: parts[1].trim(),
+      cookie: parts.slice(2).join('#').trim(),
     };
-    const r = await httpReq("POST", COMPONENT, { body: JSON.stringify(reqObj) });
-    const j = safeJson(r.body);
-    if (!j) return { ok: false, msg: "无响应", raw: r.body };
-    if (j.result !== "ok") return { ok: false, msg: j.msg || j.ext_msg || "服务端返回非 ok", raw: r.body };
-    const inner = (j.data || {}).fragment_collect || {};
-    if (inner.success === true) return { ok: true, msg: "", raw: r.body };
-    return { ok: false, msg: inner.reason || j.msg || "未成功", raw: r.body };
+    user_info.is_applet = user_info.ref ? '1' : '0';
+    users.push(user_info);
+  }
+  return users;
 }
 
-async function taskLottery() {
-    const tag = "天天抽奖";
-    const comp = COMPONENTS.lottery;
-    try {
-        const list = await fetchPageInfo(FLZX);
-        if (!list) { $.results.push(`❌ ${tag}:page_info 无响应`); return; }
-        const node = findComp(list, comp.component_number, comp.component_node_id);
-        if (!node || !node.lottery_v2) { $.results.push(`⚠️ ${tag}:未找到抽奖组件(可能已换期)`); return; }
-        const sessions = node.lottery_v2.lottery_list || [];
-        const sess = sessions.find((s) => s && s.session_status === "IN_PROGRESS") || sessions[0];
-        const times = (sess && sess.times) || 0;
-        if (times < 1) { $.results.push(`✅ ${tag}:今日暂无免费次数`); return; }
-        await drawLottery(tag, FLZX, node, (sess && sess.session_id) || comp.session_id, times, false);
-    } catch (e) {
-        $.results.push(`❌ ${tag}:异常`);
-        $.log(`[ERROR] ${tag}: ${e}`);
+// main() 单账号主流程：按 Python 顺序逐段执行，每段 try/catch 记录后继续下一段。
+// 返回 {success, msg}（对应 Python 的 (True/None, final_msg)）；汇总同时在 u.logs。
+async function wps_main(u) {
+  if (!Array.isArray(u.logs)) u.logs = [];
+  const cfg = wps_globalConfig(u);
+  const uid = wps_uid(u);
+  // 逐段隔离：一段异常只记录，不中断后续功能（Python 原版无此隔离，任务中心致命错误会直接 return）
+  async function section(name, fn) {
+    try { await fn(); }
+    catch (e) { wps_op(u, `[用户${uid}] ${name}异常：${wps_err(e)}`); }
+  }
+
+  if (cfg.task_center) await section('WPS任务中心', async () => {
+    wps_op(u, '# 开始执行 WPS任务中心 任务');
+    let page_data = await wps_pageInfo(u);
+    if (!page_data) { wps_op(u, `[用户${uid}] 获取用户信息失败：活动结束或cookie过期`); return; }
+    const task_list = page_data.task_list || [];
+    await wps_rSleep(1);
+    const public_data = await wps_getPublicKey(u);
+    if (!public_data) { wps_op(u, `[用户${uid}] 获取签到密钥失败，终止任务`); return; }
+    await wps_signIn(u, public_data);
+    await wps_rSleep(1);
+    await wps_lotteryProcess(u, task_list);
+    await wps_rSleep(1.5);
+    page_data = await wps_pageInfo(u) || {};
+    await wps_lotteryProcess(u, page_data.task_list || []);
+    await wps_rSleep(1.5);
+    page_data = await wps_pageInfo(u) || {};
+    const lottery_times = page_data.lottery_times || 0;
+    if (lottery_times > 0) {
+      log(`[用户${uid}] 开始执行抽奖（剩余次数：${lottery_times}）`);
+      for (let i = 0; i < lottery_times; i++) {
+        const lottery_result = await wps_lotteryV2(u);
+        if (!lottery_result) { log(`[用户${uid}] 抽奖第${i + 1}次失败，终止抽奖`); break; }
+        await wps_rSleep(1);
+      }
     }
-}
+    log('# 执行完成 WPS任务中心 任务');
+  });
 
-async function taskTrial() {
-    const tag = "会员试用";
-    try {
-        const base = {
-            activity_number: FLZX.activity_number,
-            page_number: FLZX.page_number,
-            component_number: COMPONENTS.trial.component_number,
-            component_node_id: COMPONENTS.trial.component_node_id,
-        };
-        const callTrial = async (action, extra) => {
-            const reqObj = { component_uniq_number: base, component_type: COMPONENTS.trial.type, component_action: action };
-            for (const k in extra) reqObj[k] = extra[k];
-            const r = await httpReq("POST", COMPONENT, { body: JSON.stringify(reqObj) });
-            return safeJson(r.body);
-        };
-        const short = (t) => String(t || "奖品").replace(/超级会员/g, "");
-
-        const pv = await callTrial("divide_prize.preview", {});
-        const details = (((pv || {}).data || {}).divide_prize || {}).divide_prize_details || [];
-        if (!details.length || details.every((d) => d.has_join)) {
-            $.results.push(`✅ ${tag}:全部已申请`);
-            return;
-        }
-
-        const parts = [];
-        let allGood = true;
-        let acted = 0;
-        for (const d of details) {
-            const name = short(d.title);
-            if (d.has_join) { parts.push(`${name}已申请`); continue; }
-            if (d.stock != null && d.stock <= 0) { parts.push(`${name}已领完`); allGood = false; continue; }
-            if (acted > 0) await sleep(jitter(ACTION_GAP));
-            acted++;
-            const su = await callTrial("divide_prize.sign_up", {
-                divide_prize: { cycle_id: d.cycle_id, session_id: `${d.session_id}_${beijingDate()}` },
-            });
-            const inner = ((su || {}).data || {}).divide_prize || {};
-            if (su && su.result === "ok" && inner.success === true) {
-                parts.push(`${name}✓`);
-            } else {
-                const st = classify(inner.reason || (su && su.msg), "已申请");
-                parts.push(`${name}${st.t}`);
-                if (st.e !== "✅") { allGood = false; debug(`${tag} ${d.title}: ${JSON.stringify(su).slice(0, 200)}`); }
-            }
-        }
-        $.results.push(allGood ? `✅ ${tag}:全部已申请` : `⚠️ ${tag}:${parts.join(" ")}`);
-    } catch (e) {
-        $.results.push(`❌ ${tag}:异常`);
-        $.log(`[ERROR] ${tag}: ${e}`);
+  if (cfg.lottery3) await section('天天领福利', async () => {
+    wps_op(u, '# 开始执行 天天领福利 任务');
+    await wps_rSleep(1);
+    await wps_fragmentCollectSignIn(u);
+    await wps_rSleep(1);
+    const page_info3 = await wps_pageInfo3(u) || {};
+    const lottery_times3 = page_info3.lottery_times || 0;
+    if (lottery_times3 > 0) {
+      for (let i3 = 0; i3 < lottery_times3; i3++) {
+        const lottery_result3 = await wps_lotteryV22(u);
+        if (!lottery_result3) { log(`[用户${uid}] 抽奖第${i3 + 1}次失败，终止抽奖`); break; }
+        await wps_rSleep(1);
+      }
     }
-}
+    log('# 执行完成 天天领福利 任务');
+  });
 
-async function taskClockIn() {
-    const tag = "小程序打卡";
-    try {
-        const sid = ACTIVE_SID || $.getdata(CK_KEY);
-
-        await sleep(jitter([3, 10]));
-
-        let ss = "", cfBody = "";
-        for (let i = 0; i < 2 && !ss; i++) {
-            if (i > 0) await sleep(2000);
-            const cf = await rawReq("GET", CLOCK_CONF, {});
-            cfBody = cf.body || "";
-            ss = (((safeJson(cfBody) || {}).data || {}).value || {}).ss;
+  if (cfg.fragment_collect) await section('WPS办公助手', async () => {
+    wps_op(u, '# 开始执行 WPS办公助手 任务');
+    let page_result = await wps_pageInfo2(u);
+    if (page_result) {
+      const task_list2 = page_result.task_list || [];
+      await wps_doneTask2Handler(u, task_list2, true);
+      await wps_doneTask2Handler(u, task_list2);
+      page_result = await wps_pageInfo2(u) || {};
+      const lottery_times = page_result.lottery_times || 0;
+      await wps_rSleep(1);
+      if (lottery_times > 0) {
+        for (let i2 = 0; i2 < lottery_times; i2++) {
+          const lottery_result2 = await wps_lotteryExec(u);
+          if (!lottery_result2) { log(`[用户${uid}] 抽奖第${i2 + 1}次失败，终止抽奖`); break; }
+          await wps_rSleep(1);
         }
-
-        let s_key = "", infBody = "";
-        const backoff = [0, 3000, 6000, 9000];
-        for (let i = 0; i < backoff.length && !s_key; i++) {
-            if (backoff[i]) await sleep(backoff[i]);
-            const inf = await rawReq("GET", `${CLOCK_INFO}?client_type=1&page_index=0&page_size=10`, { sid });
-            infBody = inf.body || "";
-            s_key = ((safeJson(infBody) || {}).data || {}).s_key;
-            if (!s_key) debug(`${tag} info 重试 ${i + 1}/${backoff.length}: ${infBody.slice(0, 120)}`);
-        }
-
-        if (!ss || !s_key) {
-            const which = !ss ? "ss" : "s_key";
-            const src = !ss ? cfBody : infBody;
-            const m = ((safeJson(src) || {}).msg) || src.slice(0, 60) || `缺 ${which}`;
-            $.results.push(`⚠️ ${tag}:接口异常(取 ${which} 失败:${m})`);
-            debug(`${tag} info: ss=${!!ss} s_key=${!!s_key} cf=${cfBody.slice(0, 120)} inf=${infBody.slice(0, 120)}`);
-            return;
-        }
-
-        const bodyStr = canonicalJSON({ client_type: 1 });
-        const date = new Date().toUTCString();
-        const signature = hmacSha256Hex(s_key + md5Hex(bodyStr) + date, ss);
-
-        const r = await rawReq("POST", CLOCK_IN, { sid, body: bodyStr, date, signature });
-        const j = safeJson(r.body);
-        if (j && j.result === "ok") {
-            const d = j.data || {};
-            const rw = d.reward_name || (d.prize && d.prize.name) || (d.reward && d.reward.name) || "";
-            $.results.push(`✅ ${tag}:成功${rw ? " " + rw : ""}`);
-        } else {
-            const st = classify(j && j.msg, "已打卡");
-            $.results.push(`${st.e} ${tag}:${st.t}`);
-            if (st.e !== "✅") debug(`${tag} 响应: ${r.body.slice(0, 300)}`);
-        }
-
-        await claimClockInRewards(infBody, sid, s_key, ss);
-    } catch (e) {
-        $.results.push(`❌ ${tag}:异常`);
-        $.log(`[ERROR] ${tag}: ${e}`);
+      }
+      log('# 执行完成 WPS办公助手 任务');
+    } else {
+      log('WPS办公助手数据异常，跳过');
     }
+  });
+
+  if (cfg.challenge) await section('WPS挑战计划', async () => {
+    wps_op(u, '# 开始执行 WPS挑战计划 任务');
+    const challenge_data = await wps_challengePageInfo(u) || {};
+    const challenge_task_list = challenge_data.task_list || [];
+    await wps_challengeExec(u, challenge_task_list);
+  });
+
+  if (cfg.svip_applet) await section('wps超级会员小程序', async () => {
+    wps_op(u, '# 开始执行 wps超级会员小程序 任务(签到+浏览任务)');
+    // applet_sign() 跳过：依赖 YYB 协议（getCode/operateWxData），Loon 版不移植
+    wps_op(u, '超级会员小程序：依赖YYB协议，Loon版跳过');
+    log('# 执行完成 wps超级会员小程序 任务');
+  });
+
+  const final_msg = `用户ID：${uid}\n` + u.logs.join('\n');
+  return { success: true, msg: final_msg };
 }
 
-async function claimClockInRewards(infBody, sid, s_key, ss) {
-    try {
-        const list = (((safeJson(infBody) || {}).data || {}).reward_list || {}).list || [];
-        const pend = list.filter((rw) => rw && rw.reward_status === 1);
-        debug(`奖励表(${list.length}): ${list.map((rw) => `${rw.reward_id}=${rw.reward_status}`).join(" ") || "空"}`);
-        if (!pend.length) {
-            $.results.push(list.length ? "ℹ️ 昨日奖励:暂无可领(未到开放时间)" : "⚠️ 领奖:未取到奖励列表");
-            return;
-        }
-
-        const got = [], fail = [];
-        for (const rw of pend) {
-            const body = canonicalJSON({ client_type: 1, reward_id: rw.reward_id, clock_in_time: rw.clock_in_time });
-            const date = new Date().toUTCString();
-            const signature = hmacSha256Hex(s_key + md5Hex(body) + date, ss);
-            const r = await rawReq("POST", CLOCK_REWARD, { sid, body, date, signature });
-            const j = safeJson(r.body);
-            const name = rw.sku_name || rw.mb_name || "奖励";
-            if (j && j.result === "ok" && (j.data || {}).reward_status === true) got.push(name);
-            else { fail.push(name); debug(`领奖 ${name}(${rw.reward_id}) 失败: ${(r.body || "").slice(0, 200)}`); }
-            await sleep(jitter(ACTION_GAP));
-        }
-        if (got.length) $.results.push(`✅ 领昨日奖励:${got.join("、")}`);
-        if (fail.length) $.results.push(`⚠️ 待领奖励未领成功(可去小程序手动领):${fail.join("、")}`);
-    } catch (e) {
-        $.log(`[ERROR] 领昨日奖励: ${e}`);
-    }
+// ===== 入口：抓取 / 定时 =====
+const WPS_STORE_KEY='wps_accounts';
+function wps_loadAccounts(){try{return JSON.parse($persistentStore.read(WPS_STORE_KEY)||'[]');}catch(e){return[];}}
+function wps_saveAccounts(l){$persistentStore.write(JSON.stringify(l),WPS_STORE_KEY);}
+function wps_arg(i){const a=(typeof $argument!=='undefined')?$argument:null;if(Array.isArray(a))return a[i];if(a&&typeof a==='object')return Object.values(a)[i];return undefined;}
+function wps_maskUid(uid){uid=String(uid||'');return uid.length>6?uid.slice(0,3)+'***'+uid.slice(-3):uid;}
+function capture(){
+  const clear=wps_arg(0), debug=wps_arg(1);
+  if(clear===true||clear==='true'){wps_saveAccounts([]);log('WPS：已清空全部账号');$notification.post('WPS签到','已清空全部账号','记得关掉「清空全部账号」开关');$done({});return;}
+  const h=$request.headers||{};
+  const cookie=h.Cookie||h.cookie||'';
+  const m=String(cookie).match(/(?:^|;\s*)uid=([^;]+)/);
+  if(!cookie||!m||!/act_csrf_token=/.test(cookie)){$done({});return;}
+  const uid=m[1];
+  const list=wps_loadAccounts();
+  let a=list.find(x=>String(x.uid)===String(uid));
+  const isNew=!a;
+  if(!a){a={uid};list.push(a);}
+  a.cookie=cookie;a.ts=Date.now();
+  wps_saveAccounts(list);
+  if(debug===true||debug==='true')log('WPS抓取 uid='+uid+' cookie长度='+cookie.length);
+  if(isNew){
+    const msg='已记录账号 '+wps_maskUid(uid)+'（共'+list.length+'个）';
+    log('WPS签到\n'+msg+'\n每天自动签到');
+    $notification.post('WPS签到',msg,'每天自动签到');
+  }
+  $done({});
 }
-
-async function taskAppletLottery() {
-    const tag = "小程序抽奖";
-    try {
-        const sid = ACTIVE_SID || $.getdata(CK_KEY);
-        const t = await rawReq("GET", APPLET.lottery_times, { sid });
-        const tj = safeJson(t.body);
-        if (!tj || tj.result !== "ok") {
-            const msg = (tj && tj.msg) || (t.body || "").slice(0, 60) || "无响应";
-            $.results.push(`⚠️ ${tag}:次数查询失败(${msg})`);
-            debug(`${tag} 次数响应: ${(t.body || "").slice(0, 200)}`);
-            return;
-        }
-        const times = Number(tj.data) || 0;
-        if (times < 1) { $.results.push(`✅ ${tag}:无可用次数(次数靠浏览任务获得,需在微信小程序里做)`); return; }
-
-        const list = await fetchPageInfo(APPLET);
-        const node = (list || []).find((c) => c && c.lottery_v2 && Array.isArray(c.lottery_v2.lottery_list));
-        if (!node) {
-            $.results.push(`⚠️ ${tag}:未找到抽奖组件(可能已换期)`);
-            debug(`${tag} page_info: ${JSON.stringify(list).slice(0, 300)}`);
-            return;
-        }
-        const sess = (node.lottery_v2.lottery_list || []).find((s) => s && s.session_id != null) || {};
-        await drawLottery(tag, APPLET, node, sess.session_id != null ? sess.session_id : 1, times, false);
-    } catch (e) {
-        $.results.push(`❌ ${tag}:异常`);
-        $.log(`[ERROR] ${tag}: ${e}`);
-    }
+async function runAll(){
+  let accounts=[];
+  const manual=String(wps_arg(0)||'').trim();
+  if(manual){
+    accounts=wps_readUsersFromEnv(manual.replace(/&/g,'\n')).map(x=>({cookie:x.cookie,ref:x.ref,username:x.username}));
+  }
+  if(!accounts.length)accounts=wps_loadAccounts();
+  if(!accounts.length){$notification.post('WPS签到','未记录账号','打开一次WPS活动页自动抓取，或在插件设置填账号Cookie');return;}
+  const blocks=[];let anyErr=false;
+  for(const acc of accounts){
+    const u={cookie:acc.cookie,ref:acc.ref||'',username:acc.username||'',logs:[]};
+    u.log=m=>{u.logs.push(String(m));log(String(m));};
+    try{
+      wps_init(u,u.ref,u.ref?'1':'0');
+      await wps_main(u);
+    }catch(e){anyErr=true;u.log('运行异常：'+wps_err(e));}
+    const head='账号：'+(u.username||wps_maskUid(u.user_id||acc.uid||''));
+    blocks.push(head+'\n'+u.logs.join('\n'));
+    await sleep(1000);
+  }
+  const body=blocks.join('\n————\n');
+  log(body);
+  $notification.post('WPS签到',anyErr?'有部分未完成':'签到完成（'+accounts.length+'个账号）',body.slice(0,4000));
 }
-
-function rawReq(method, url, { sid, body, date, signature } = {}) {
-    const headers = { "User-Agent": MINI_UA, "Accept": "*/*", "X-CSRFToken": "1234567890" };
-    if (sid) headers["Cookie"] = `wps_sid=${sid};csrf=1234567890`;
-    if (body) headers["Content-Type"] = "application/json";
-    if (signature) headers["Signature"] = signature;
-    if (date) headers["Date"] = date;
-    return new Promise((resolve, reject) => {
-        const cb = (err, resp, data) =>
-            err ? reject(err) : resolve({ status: (resp && (resp.status || resp.statusCode)) || 0, body: data || "" });
-        method === "POST" ? $.post({ url, headers, body }, cb) : $.get({ url, headers, body }, cb);
-    });
-}
-
-function canonicalJSON(obj) {
-    const sorted = Object.keys(obj).sort().reduce((a, k) => ((a[k] = obj[k]), a), {});
-    return JSON.stringify(sorted);
-}
-
-function requestUserId(sid) {
-    const headers = {
-        "User-Agent": UA,
-        "Cookie": `wps_sid=${sid}; wps_sids=${sid}`,
-        "Origin": "https://personal-act.wps.cn",
-        "Referer": "https://personal-act.wps.cn/",
-    };
-    return new Promise((resolve, reject) => {
-        $.get({ url: ISLOGIN, headers }, (err, resp, data) => {
-            if (err) return reject(err);
-            resolve({ status: (resp && (resp.status || resp.statusCode)) || 0, body: data || "" });
-        });
-    });
-}
-
-function httpReq(method, url, { body, token, pc } = {}) {
-    const sid = ACTIVE_SID || $.getdata(CK_KEY);
-    const headers = {
-        "User-Agent": pc ? PC_UA : UA,
-        "Cookie": ACTIVE_CK || `wps_sid=${sid}; wps_sids=${sid}`,
-        "Origin": "https://personal-act.wps.cn",
-        "Referer": pc ? TC_REFERER : "https://personal-act.wps.cn/",
-    };
-    if (body) headers["Content-Type"] = "application/json";
-    if (token) headers["token"] = token;
-    if (pc && ACTIVE_CSRF) headers["X-Act-CSRFToken"] = ACTIVE_CSRF;
-    return new Promise((resolve, reject) => {
-        const req = { url, headers, body };
-        const cb = (err, resp, data) => {
-            if (err) return reject(err);
-            resolve({ status: (resp && (resp.status || resp.statusCode)) || 0, body: data || "" });
-        };
-        method === "POST" ? $.post(req, cb) : $.get(req, cb);
-    });
-}
-
-function safeJson(s) {
-    try { return JSON.parse(s); } catch (e) { return null; }
-}
-
-function classify(msg, doneLabel) {
-    const m = String(msg || "");
-    if (!m) return { e: "⚠️", t: "未成功" };
-    if (/已签|has sign/i.test(m)) return { e: "✅", t: "已签到" };
-    if (/Duplicate entry|已领取|已申领|已参与|已参加|已报名|已完成|重复|repeat|already/i.test(m)) return { e: "✅", t: doneLabel || "已完成" };
-    if (/无.*次数|没有.*次数|次数.*(用完|不足|为0)|达到?.*上限|已达.*上限|超(出|过).*次数|reach limit|out of limit|上限/i.test(m)) return { e: "✅", t: "已达上限" };
-    if (/售罄|领完|抢完|发完|抢光|领光|out of stock|库存(不足)?|no stock|sold out|stock/i.test(m)) return { e: "⚠️", t: "已领完" };
-    if (/资格|不满足|未满足|不符合|无权限|没有权限|没有资格|not (match|qualified)|不在.*(范围|名单)|未达条件/i.test(m)) return { e: "⚠️", t: "没资格" };
-    return { e: "⚠️", t: m.length > 60 ? m.slice(0, 60) + "…" : m };
-}
-
-function beijingDate() {
-    const d = new Date(Date.now() + 8 * 3600 * 1000);
-    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
-}
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-function jitter([min, max]) {
-    return Math.floor((min + Math.random() * (max - min)) * 1000);
-}
-
-function genAesKey() {
-    const cs = "0123456789abcdefghijklmnopqrstuvwxyz";
-    let s = "";
-    for (let i = 0; i < 22; i++) s += cs[Math.floor(Math.random() * 36)];
-    return s + Math.floor(Date.now() / 1000);
-}
-
-function modpow(base, exp, mod) {
-    let result = 1n;
-    base %= mod;
-    while (exp > 0n) {
-        if (exp & 1n) result = (result * base) % mod;
-        exp >>= 1n;
-        base = (base * base) % mod;
-    }
-    return result;
-}
-
-function rsaEncryptB64(msg, pemB64) {
-    const pem = bytesUtf8(b64dec(pemB64));
-    const der = b64dec(pem.replace(/-----[^-]+-----/g, "").replace(/\s/g, ""));
-    let p = 0;
-    p++;
-    let sl = der[p++];
-    if (sl & 0x80) p += sl & 0x7f;
-    const readInt = () => {
-        p++;
-        let l = der[p++];
-        if (l & 0x80) {
-            let nb = l & 0x7f;
-            l = 0;
-            for (let i = 0; i < nb; i++) l = (l << 8) | der[p++];
-        }
-        let v = 0n;
-        for (let i = 0; i < l; i++) v = (v << 8n) | BigInt(der[p++]);
-        return v;
-    };
-    const n = readInt(), e = readInt();
-    let k = 0, nn = n;
-    while (nn > 0n) { k++; nn >>= 8n; }
-
-    const m = utf8Bytes(msg);
-    const psLen = k - 3 - m.length;
-    if (psLen < 8) throw new Error("RSA 明文过长");
-    const block = [0x00, 0x02];
-    for (let i = 0; i < psLen; i++) block.push(1 + Math.floor(Math.random() * 255));
-    block.push(0x00);
-    for (const b of m) block.push(b);
-
-    let mm = 0n;
-    for (const b of block) mm = (mm << 8n) | BigInt(b);
-    let hex = modpow(mm, e, n).toString(16);
-    while (hex.length < k * 2) hex = "0" + hex;
-    const cb = [];
-    for (let i = 0; i < hex.length; i += 2) cb.push(parseInt(hex.substr(i, 2), 16));
-    return b64enc(cb);
-}
-
-const _SB = [];
-(function () {
-    const p = [], l = [];
-    let x = 1;
-    for (let i = 0; i < 256; i++) {
-        p[i] = x;
-        x ^= (x << 1) ^ (x & 0x80 ? 0x11b : 0);
-        p[i] &= 0xff;
-    }
-    for (let i = 0; i < 255; i++) l[p[i]] = i;
-    let si = 0;
-    for (let i = 0; i < 256; i++) {
-        let xx = si ? p[255 - l[si]] : 0;
-        let t = xx;
-        for (let r = 0; r < 4; r++) {
-            t = ((t << 1) | (t >>> 7)) & 0xff;
-            xx ^= t;
-        }
-        xx = (xx ^ 0x63) & 0xff;
-        _SB[si] = xx;
-        si = si ? p[(l[si] + 1) % 255] : 1;
-    }
+(async()=>{
+  try{
+    if(typeof $request!=='undefined'&&$request)capture();else await runAll();
+  }catch(e){
+    log('错误 '+(e&&e.stack||e));
+    try{$notification.post('WPS签到','运行异常',String(e&&e.message||e).slice(0,150));}catch(_){}
+  }
+  try{$done({});}catch(_){}
 })();
-const _RCON = [1, 2, 4, 8, 16, 32, 64, 128, 27, 54];
-function _xt(a) { return ((a << 1) ^ (a & 0x80 ? 0x11b : 0)) & 0xff; }
-function _mul(a, b) {
-    let r = 0;
-    for (; b; b >>= 1) {
-        if (b & 1) r ^= a;
-        a = _xt(a);
-    }
-    return r;
-}
-function _keyExp(key) {
-    const Nk = key.length / 4, Nr = Nk + 6, w = [];
-    for (let i = 0; i < Nk; i++) w[i] = [key[4 * i], key[4 * i + 1], key[4 * i + 2], key[4 * i + 3]];
-    for (let i = Nk; i < 4 * (Nr + 1); i++) {
-        let t = w[i - 1].slice();
-        if (i % Nk === 0) {
-            t.push(t.shift());
-            t = t.map((b) => _SB[b]);
-            t[0] ^= _RCON[i / Nk - 1];
-        } else if (Nk > 6 && i % Nk === 4) {
-            t = t.map((b) => _SB[b]);
-        }
-        w[i] = w[i - Nk].map((b, j) => b ^ t[j]);
-    }
-    return { w, Nr };
-}
-function _enc(inp, ks) {
-    let s = [[], [], [], []];
-    for (let i = 0; i < 16; i++) s[i % 4][i >> 2] = inp[i];
-    const ar = (k) => {
-        for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) s[r][c] ^= k[c][r];
-    };
-    ar(ks.w.slice(0, 4));
-    for (let rd = 1; rd < ks.Nr; rd++) {
-        for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) s[r][c] = _SB[s[r][c]];
-        for (let r = 1; r < 4; r++) {
-            const row = s[r].slice();
-            for (let c = 0; c < 4; c++) s[r][c] = row[(c + r) % 4];
-        }
-        for (let c = 0; c < 4; c++) {
-            const a = [s[0][c], s[1][c], s[2][c], s[3][c]];
-            s[0][c] = _mul(a[0], 2) ^ _mul(a[1], 3) ^ a[2] ^ a[3];
-            s[1][c] = a[0] ^ _mul(a[1], 2) ^ _mul(a[2], 3) ^ a[3];
-            s[2][c] = a[0] ^ a[1] ^ _mul(a[2], 2) ^ _mul(a[3], 3);
-            s[3][c] = _mul(a[0], 3) ^ a[1] ^ a[2] ^ _mul(a[3], 2);
-        }
-        ar(ks.w.slice(4 * rd, 4 * rd + 4));
-    }
-    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) s[r][c] = _SB[s[r][c]];
-    for (let r = 1; r < 4; r++) {
-        const row = s[r].slice();
-        for (let c = 0; c < 4; c++) s[r][c] = row[(c + r) % 4];
-    }
-    ar(ks.w.slice(4 * ks.Nr, 4 * ks.Nr + 4));
-    const out = [];
-    for (let i = 0; i < 16; i++) out[i] = s[i % 4][i >> 2];
-    return out;
-}
-function utf8Bytes(str) {
-    const out = [];
-    for (const ch of unescape(encodeURIComponent(str))) out.push(ch.charCodeAt(0));
-    return out;
-}
-function bytesUtf8(b) {
-    let s = "";
-    for (const x of b) s += String.fromCharCode(x);
-    return decodeURIComponent(escape(s));
-}
-const _B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-function b64enc(bytes) {
-    let s = "";
-    for (let i = 0; i < bytes.length; i += 3) {
-        const b0 = bytes[i], b1 = bytes[i + 1], b2 = bytes[i + 2];
-        s += _B64[b0 >> 2] + _B64[((b0 & 3) << 4) | (b1 >> 4)];
-        s += i + 1 < bytes.length ? _B64[((b1 & 15) << 2) | (b2 >> 6)] : "=";
-        s += i + 2 < bytes.length ? _B64[b2 & 63] : "=";
-    }
-    return s;
-}
-function b64dec(str) {
-    const out = [];
-    let buf = 0, bits = 0;
-    for (const c of str) {
-        if (c === "=") break;
-        const v = _B64.indexOf(c);
-        if (v < 0) continue;
-        buf = (buf << 6) | v;
-        bits += 6;
-        if (bits >= 8) {
-            bits -= 8;
-            out.push((buf >> bits) & 0xff);
-        }
-    }
-    return out;
-}
-function aesEncrypt(plain, keyStr, ivStr) {
-    const ks = _keyExp(utf8Bytes(keyStr));
-    const data = utf8Bytes(plain);
-    const pad = 16 - (data.length % 16);
-    for (let i = 0; i < pad; i++) data.push(pad);
-    let prev = utf8Bytes(ivStr);
-    const out = [];
-    for (let i = 0; i < data.length; i += 16) {
-        const blk = data.slice(i, i + 16).map((b, j) => b ^ prev[j]);
-        prev = _enc(blk, ks);
-        out.push(...prev);
-    }
-    return b64enc(out);
-}
-
-function md5Hex(str) {
-    const rol = (n, c) => (n << c) | (n >>> (32 - c));
-    const s = [7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
-        5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
-        4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
-        6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21];
-    const K = [];
-    for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
-    let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
-    const m = utf8Bytes(str);
-    const origLen = m.length;
-    m.push(0x80);
-    while (m.length % 64 !== 56) m.push(0);
-    const bitLen = origLen * 8;
-    for (let i = 0; i < 8; i++) m.push(Math.floor(bitLen / Math.pow(2, 8 * i)) & 0xff);
-    for (let off = 0; off < m.length; off += 64) {
-        const M = [];
-        for (let i = 0; i < 16; i++)
-            M[i] = (m[off + i * 4]) | (m[off + i * 4 + 1] << 8) | (m[off + i * 4 + 2] << 16) | (m[off + i * 4 + 3] << 24);
-        let A = a0, B = b0, C = c0, D = d0;
-        for (let i = 0; i < 64; i++) {
-            let F, g;
-            if (i < 16) { F = (B & C) | (~B & D); g = i; }
-            else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
-            else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
-            else { F = C ^ (B | ~D); g = (7 * i) % 16; }
-            F = (F + A + K[i] + M[g]) >>> 0;
-            A = D; D = C; C = B;
-            B = (B + rol(F, s[i])) >>> 0;
-        }
-        a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
-    }
-    const hexLE = (n) => { let h = ""; for (let i = 0; i < 4; i++) h += ((n >>> (i * 8)) & 0xff).toString(16).padStart(2, "0"); return h; };
-    return hexLE(a0) + hexLE(b0) + hexLE(c0) + hexLE(d0);
-}
-
-function sha256Bytes(bytes) {
-    const K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
-    let h = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
-    const m = bytes.slice();
-    const origLen = m.length;
-    m.push(0x80);
-    while (m.length % 64 !== 56) m.push(0);
-    const bitLen = origLen * 8;
-    for (let i = 7; i >= 0; i--) m.push(Math.floor(bitLen / Math.pow(2, 8 * i)) & 0xff);
-    const rotr = (n, c) => (n >>> c) | (n << (32 - c));
-    for (let off = 0; off < m.length; off += 64) {
-        const w = [];
-        for (let i = 0; i < 16; i++)
-            w[i] = ((m[off + i * 4] << 24) | (m[off + i * 4 + 1] << 16) | (m[off + i * 4 + 2] << 8) | (m[off + i * 4 + 3])) >>> 0;
-        for (let i = 16; i < 64; i++) {
-            const s0 = (rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3)) >>> 0;
-            const s1 = (rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10)) >>> 0;
-            w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
-        }
-        let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
-        for (let i = 0; i < 64; i++) {
-            const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
-            const ch = ((e & f) ^ (~e & g)) >>> 0;
-            const t1 = (hh + S1 + ch + K[i] + w[i]) >>> 0;
-            const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
-            const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
-            const t2 = (S0 + maj) >>> 0;
-            hh = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
-        }
-        h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
-        h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
-    }
-    const out = [];
-    for (const x of h) out.push((x >>> 24) & 0xff, (x >>> 16) & 0xff, (x >>> 8) & 0xff, x & 0xff);
-    return out;
-}
-
-const bytesToHex = (b) => b.map((x) => x.toString(16).padStart(2, "0")).join("");
-
-function hmacSha256Hex(msgStr, keyStr) {
-    let key = utf8Bytes(keyStr);
-    if (key.length > 64) key = sha256Bytes(key);
-    while (key.length < 64) key.push(0);
-    const o = [], i = [];
-    for (let j = 0; j < 64; j++) { o.push(key[j] ^ 0x5c); i.push(key[j] ^ 0x36); }
-    const inner = sha256Bytes(i.concat(utf8Bytes(msgStr)));
-    return bytesToHex(sha256Bytes(o.concat(inner)));
-}
-
-function Env(s) {
-    this.name = s;
-    this.log = (...a) => console.log(a.join("\n"));
-    this.msg = (t = this.name, s = "", b = "") => {
-        try {
-            $notification.post(t, s, b);
-        } catch (e) {
-            this.log(`[WARN] 通知发送失败(不影响任务): ${e}`);
-        }
-        console.log(["", "====📣" + t + "====", s, b].filter(Boolean).join("\n"));
-    };
-    this.getdata = (k) => $persistentStore.read(k);
-    this.setdata = (v, k) => $persistentStore.write(v, k);
-    this.get = (req, cb) => this.send(req, "GET", cb);
-    this.post = (req, cb) => this.send(req, "POST", cb);
-    this.send = (req, method, cb) => {
-        const fn = method === "POST" ? $httpClient.post : $httpClient.get;
-        fn(req, (err, resp, data) => {
-            if (resp) { resp.body = data; resp.statusCode = resp.status || resp.statusCode; }
-            cb(err, resp, data);
-        });
-    };
-    this.done = (v = {}) => { if (typeof $done !== "undefined") $done(v); };
-}
