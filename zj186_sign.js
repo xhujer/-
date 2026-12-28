@@ -33,7 +33,10 @@ async function capture() {
   const oid = String(q.open_id || h.open_id || '').trim();
   if (/^[0-9a-f]{16,64}$/i.test(tk)) ch = set('token', tk) || ch;
   if (/^o[A-Za-z0-9_-]{10,}$/.test(oid)) ch = set('openid', oid) || ch;
-  if (/^\d{11}$/.test(q.userNumber || q.userNumberEnc || '')) ch = set('phone', q.userNumber || q.userNumberEnc) || ch;
+  const ph = q.userNumber || q.userNumberEnc || q.mobile || q.phone || q.userMobile || '';
+  if (/^1\d{10}$/.test(ph)) ch = set('phone', ph) || ch;
+  const pm = b.match(/"(?:userNumber|mobile|phone|userMobile)"\s*:\s*"?(1\d{10})"?/);
+  if (pm) ch = set('phone', pm[1]) || ch;
   if (/^[0-9A-Fa-f]{16,64}$/.test(q.decodeData || '')) ch = set('decode', q.decodeData) || ch;
   const bm = b.match(/"decodeData"\s*:\s*"([0-9A-Fa-f]{16,64})"/);
   if (bm) ch = set('decode', bm[1]) || ch;
@@ -116,6 +119,7 @@ async function run() {
   const after = u1 && u1.code === 200 && u1.data ? Number(u1.data.energy || 0) : null;
 
   const lines = [
+    a.phone ? '账号：' + mask(a.phone) : '',
     signLine,
     done.length ? '任务：' + done.join('、') : '任务：无新增',
     before != null && after != null ? `能量 ${before} → ${after}（+${after - before}）` : '',
