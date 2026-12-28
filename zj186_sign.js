@@ -9,7 +9,16 @@ const json = s => { try { return JSON.parse(s); } catch (e) { return null; } };
 
 function loadAll() {
   const o = json($persistentStore.read(KEY));
-  if (Array.isArray(o)) return o;
+  if (Array.isArray(o)) {
+    const seen = {};
+    return o.filter(x => {
+      if (!x || !x.token) return false;
+      const k = x.phone || x.openid || x.token;
+      if (seen[k]) return false;
+      seen[k] = 1;
+      return true;
+    });
+  }
   if (o && typeof o === 'object' && o.token) return [o];
   return [];
 }
