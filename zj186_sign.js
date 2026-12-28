@@ -7,8 +7,13 @@ const log = (...a) => console.log(...a);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const json = s => { try { return JSON.parse(s); } catch (e) { return null; } };
 
-function load() { const o = json($persistentStore.read(KEY)); return o && typeof o === 'object' ? o : {}; }
-function save(o) { $persistentStore.write(JSON.stringify(o), KEY); }
+function loadAll() {
+  const o = json($persistentStore.read(KEY));
+  if (Array.isArray(o)) return o;
+  if (o && typeof o === 'object' && o.token) return [o];
+  return [];
+}
+function saveAll(list) { $persistentStore.write(JSON.stringify(list), KEY); }
 function mask(p) { return String(p || '').replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2'); }
 
 function req(method, url, headers, body) {
@@ -26,7 +31,11 @@ async function capture() {
   u.replace(/[?&]([^=]+)=([^&]*)/g, (m, k, v) => { try { q[decodeURIComponent(k)] = decodeURIComponent(v); } catch (e) {} });
   const h = $request.headers || {};
   const b = String($request.body || '');
-  const a = load();
+  const list = loadAll();
+  const oid0 = String(q.open_id || h.open_id || '').trim();
+  const ph0 = q.userNumber || q.userNumberEnc || q.mobile || q.phone || q.userMobile || '';
+  let a = list.find(x => (oid0 && x.openid === oid0) || (/^1\d{10}$/.test(ph0) && x.phone === ph0));
+  if (!a) { a = {}; list.push(a); }
   const set = (k, v) => { if (v && a[k] !== v) { a[k] = v; return true; } return false; };
   let ch = false;
   const tk = String(q.access_token || h.access_token || '').trim();
@@ -42,9 +51,9 @@ async function capture() {
   if (bm) ch = set('decode', bm[1]) || ch;
   if (ch) {
     a.ts = Date.now();
-    save(a);
+    saveAll(list);
     log('浙江联通\n已记录账号 ' + (mask(a.phone) || '') + '\n每天自动签到（通通能量站）');
-    if (!a.notified || a.notified !== a.token) { a.notified = a.token; save(a); $notification.post('浙江联通', '已记录账号 ' + (mask(a.phone) || ''), '每天自动签到（通通能量站）'); }
+    if (!a.notified || a.notified !== a.token) { a.notified = a.token; saveAll(list); $notification.post('浙江联通', '已记录账号 ' + (mask(a.phone) || ''), '每天自动签到（通通能量站）'); }
   }
   $done({});
 }
@@ -64,9 +73,7 @@ function wx(path, decode) {
 }
 
 // ── 签到 + 任务 ────────────────────────────────────────
-async function run() {
-  const a = load();
-  if (!a.token) return $notification.post('浙江联通签到', '未记录账号', '打开一次微信「浙江联通」小程序即可自动记录');
+async function runOne(a) {
 
   const err = [];
   let decode = a.decode || '';
@@ -125,8 +132,28 @@ async function run() {
     before != null && after != null ? `能量 ${before} → ${after}（+${after - before}）` : '',
     err.length ? '⚠️ ' + err[0] : '',
   ].filter(Boolean);
-  log(lines.join('\n'));
-  $notification.post('浙江联通 · 通通能量站签到', err.length ? '有部分未完成' : '签到完成', lines.join('\n'));
+  return { lines, err: err.length > 0 };
+}
+
+async function run() {
+  const list = loadAll().filter(a => a.token);
+  if (!list.length) return $notification.post('浙江联通签到', '未记录账号', '打开一次微信「浙江联通」小程序即可自动记录');
+  const blocks = [];
+  let anyErr = false;
+  for (const a of list) {
+    try {
+      const r = await runOne(a);
+      blocks.push(r.lines.join('\n'));
+      if (r.err) anyErr = true;
+    } catch (e) {
+      anyErr = true;
+      blocks.push((a.phone ? '账号：' + mask(a.phone) + '\n' : '') + '⚠️ 运行异常：' + String(e && e.message || e).slice(0, 120));
+    }
+    await sleep(1000);
+  }
+  const body = blocks.join('\n————\n');
+  log(body);
+  $notification.post('浙江联通 · 通通能量站签到', anyErr ? '有部分未完成' : '签到完成（' + list.length + ' 个账号）', body);
 }
 
 (async () => {
