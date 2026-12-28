@@ -13,7 +13,7 @@ function mask(p) { return String(p || '').replace(/^(\d{3})\d{4}(\d{4})$/, '$1**
 
 function req(method, url, headers, body) {
   return new Promise((res, rej) => {
-    const o = { url, headers, timeout: 15 };
+    const o = { url, headers, timeout: 15000 };
     if (body) o.body = body;
     (method === 'GET' ? $httpClient.get : $httpClient.post)(o, (e, r, d) => e ? rej(e) : res(json(d || '')));
   });
