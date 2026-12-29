@@ -4,18 +4,18 @@
 #!icon = https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
 #!system = iOS,iPadOS
 #!loon_version = 3.5.0
-#!version = 4.1.9
+#!version = 4.1.10
 #!tag = WPS,签到,任务,多账号
 #!type = normal
 
 [Argument]
-签到时间 = input,"0 7 * * *",tag=签到时间,desc=每天执行的 cron 表达式，默认 07:00
+签到时间 = input,"0 10 * * *",tag=签到时间,desc=每天执行的 cron 表达式，默认 10:00
 获取Cookie = switch,true,tag=获取Cookie,desc=关闭开关将不再抓取 Cookie
 
 [Script]
-http-request ^https:\/\/personal-act\.wps\.cn\/activity-rubik\/activity\/ script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/wps.js?v=4.1.9, requires-body=false, tag=WPS获取Cookie, enable={获取Cookie}, img-url=https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
+http-request ^https:\/\/personal-act\.wps\.cn\/activity-rubik\/activity\/ script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/wps.js?v=4.1.10, requires-body=false, tag=WPS获取Cookie, enable={获取Cookie}, img-url=https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
 
-cron {签到时间} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/wps.js?v=4.1.9, enable=true, tag=WPS多账号签到, timeout=1800, img-url=https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
+cron {签到时间} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/wps.js?v=4.1.10, enable=true, tag=WPS多账号签到, timeout=1800, img-url=https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
 
 [Mitm]
 hostname = personal-act.wps.cn
