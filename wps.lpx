@@ -1,5 +1,5 @@
 #!name = WPS Office 每日签到
-#!desc = WPS任务中心签到/任务/抽奖、天天领福利、WPS挑战计划（移植自 Python v4.1.0；超级会员小程序依赖YYB协议跳过）
+#!desc = WPS任务中心签到/任务/抽奖、天天领福利、WPS挑战计划
 #!author = Ming
 #!icon = https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
 #!system = iOS,iPadOS
@@ -9,8 +9,8 @@
 #!type = normal
 
 [Argument]
-签到时间 = input,"0 10 * * *",tag=签到时间,desc=每天执行的 cron 表达式，默认 10:00
-获取Cookie = switch,true,tag=获取Cookie,desc=关闭开关将不再抓取 Cookie
+签到时间 = input,"0 10 * * *",tag=签到时间
+获取Cookie = switch,true,tag=获取Cookie
 
 [Script]
 http-request ^https:\/\/personal-act\.wps\.cn\/activity-rubik\/activity\/ script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/wps.js?v=4.1.10, requires-body=false, tag=WPS获取Cookie, enable={获取Cookie}, img-url=https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
