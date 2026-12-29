@@ -64,7 +64,7 @@ async function capture() {
     a.ts = Date.now();
     saveAll(list);
     log('浙江联通\n已记录账号 ' + (mask(a.phone) || '') + '\n每天自动签到（通通能量站）');
-    if (a.phone && a.notified !== a.phone) { a.notified = a.phone; saveAll(list); $notification.post('浙江联通', '已记录账号 ' + mask(a.phone), '每天自动签到（通通能量站）'); }
+    if (a.phone && a.notified !== a.token) { a.notified = a.token; saveAll(list); $notification.post('浙江联通', '已记录账号 ' + mask(a.phone), '每天自动签到（通通能量站）'); }
   }
   $done({});
 }

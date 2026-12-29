@@ -2,7 +2,7 @@
 #!desc=打开微信「浙江联通」小程序自动记录账号；每天定时完成通通能量站签到（+10 能量）+ 每日任务（随机浏览页面10s，+5 能量）
 #!author=Minis
 #!date=2026-12-28
-#!version=1.2.1
+#!version=1.2.2
 #!tag=浙江联通,签到,微信小程序
 #!type=normal
 
@@ -14,9 +14,9 @@ cookieCapture = switch,true,tag=获取Cookie,desc=默认开启，打开小程序
 
 [Script]
 
-http-request ^https:\/\/(?:mini\.zj186\.com\/unicomadmin\/unicom\/app\/|wechat\.zj186\.com\/wechat-route-rest-1\.0\/) script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/zj186_sign.js?v=1.2.1, timeout=10, tag=浙江联通抓取账号, requires-body=true, enable={cookieCapture}
+http-request ^https:\/\/(?:mini\.zj186\.com\/unicomadmin\/unicom\/app\/|wechat\.zj186\.com\/wechat-route-rest-1\.0\/) script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/zj186_sign.js?v=1.2.2, timeout=10, tag=浙江联通抓取账号, requires-body=true, enable={cookieCapture}
 
-cron {cronInput} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/zj186_sign.js?v=1.2.1, timeout=120, tag=浙江联通·通通能量站签到, enable=true
+cron {cronInput} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/zj186_sign.js?v=1.2.2, timeout=120, tag=浙江联通·通通能量站签到, enable=true
 
 [Mitm]
 
