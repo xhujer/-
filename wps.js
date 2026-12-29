@@ -386,8 +386,8 @@ async function wps_signIn(u, encryptData) {
     // 3) extra = AES-256-CBC 加密明文 JSON, iv 取 key 前 16 位
     var uid = /^\d+$/.test(String(u.user_id)) ? parseInt(u.user_id, 10) : u.user_id;
     var plain = JSON.stringify({ user_id: uid, platform: 8 });
-    var cipherBytes = await aesCbcEncrypt(wps_strBytes(keyStr), wps_strBytes(keyStr.slice(0, 16)), wps_strBytes(plain));
-    extra = await b64encode(cipherBytes);
+    // aesCbcEncrypt(key,iv,plain) 入参为字符串、内部转 bytes 并返回 base64 密文
+    extra = aesCbcEncrypt(keyStr, keyStr.slice(0, 16), plain);
   } catch (e) {
     var msg = '[用户' + u.user_id + '] 本地生成签到参数失败：' + wps_err(e);
     log(msg);
