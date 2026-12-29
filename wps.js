@@ -1239,6 +1239,8 @@ function wps_globalConfig(u) {
     lottery3: true,           // 天天领福利
     svip_applet: !!(u && u.ref), // 超级会员applet（Loon版跳过，见 wps_main）
     challenge: true,          // WPS挑战计划
+    welfare_old: true,        // 原版福利中心(限量爆款/会员试用)
+    clock_in: true,           // 原版小程序打卡/领奖/抽奖
   };
   const over = (u && (u.config || u.globalConfig)) || {};
   for (const k in over) cfg[k] = over[k];
@@ -1405,6 +1407,158 @@ function wps_readUsersFromEnv(str) {
 
 // main() 单账号主流程：按 Python 顺序逐段执行，每段 try/catch 记录后继续下一段。
 // 返回 {success, msg}（对应 Python 的 (True/None, final_msg)）；汇总同时在 u.logs。
+
+// ===== 原版独有功能合并：福利中心(限量爆款/会员试用) + 小程序打卡/领奖/抽奖 =====
+const WPS_OLD_FLZX={activity_number:'HD2025031721339450',page_number:'YM2025060910400185',filter:{cs_from:'',mk_key:'',position:'ios_flzx_grzxsdjg3001'}};
+const WPS_OLD_COMPONENTS={
+  hot:{component_number:'ZJ2025041115200788',component_node_id:'FN1744358694RbIn',type:31},
+  trial:{component_number:'ZJ2025041115207603',component_node_id:'FN1744359116PWbV',type:32},
+};
+const WPS_OLD_APPLET={activity_number:'HD2024082815116866',page_number:'YM2024082815122017',filter:{virtualPayEnabled:'1'}};
+const WPS_MINI_UA='Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.49(0x18003123) NetType/WIFI Language/zh_CN miniProgram';
+function wps_oldSid(u){return wps_cookieVal(u,'wps_sid');}
+function wps_oldClassify(msg,doneLabel){
+  const m=String(msg||'');
+  if(!m)return '未成功';
+  if(/已签|has sign/i.test(m))return '已签到';
+  if(/Duplicate entry|已领取|已申领|已参与|已参加|已报名|已完成|重复|repeat|already/i.test(m))return doneLabel||'已完成';
+  if(/无.*次数|没有.*次数|次数.*(用完|不足|为0)|上限|reach limit|out of limit/i.test(m))return '已达上限';
+  if(/售罄|领完|抢完|发完|抢光|领光|out of stock|库存|no stock|sold out|stock/i.test(m))return '已领完';
+  if(/资格|不满足|未满足|不符合|无权限|没有权限|没有资格|not (match|qualified)|不在.*(范围|名单)|未达条件/i.test(m))return '没资格';
+  return m.length>60?m.slice(0,60)+'…':m;
+}
+async function wps_oldHttp(u,method,url,body,mini){
+  const headers={'User-Agent':mini?WPS_MINI_UA:wps_ua(u),'Origin':'https://personal-act.wps.cn','Referer':'https://personal-act.wps.cn/'};
+  if(u.cookie)headers['Cookie']=u.cookie;
+  const csrf=wps_cookieVal(u,'act_csrf_token'); if(csrf)headers['X-Act-CSRFToken']=csrf;
+  if(body)headers['Content-Type']='application/json';
+  const r=await req(method,url,headers,body);
+  return {status:r.status,body:r.body,json:r.json};
+}
+async function wps_oldPageInfo(u,cfg){
+  const url='https://personal-act.wps.cn/activity-rubik/activity/page_info?activity_number='+cfg.activity_number+'&page_number='+cfg.page_number+'&filter_params='+encodeURIComponent(JSON.stringify(cfg.filter));
+  const r=await wps_oldHttp(u,'GET',url);
+  return (r.json&&r.json.result==='ok'&&Array.isArray(r.json.data))?r.json.data:null;
+}
+async function wps_oldComponent(u,cfg,comp,action,extra){
+  const o={component_uniq_number:{activity_number:cfg.activity_number,page_number:cfg.page_number,component_number:comp.component_number,component_node_id:comp.component_node_id},component_type:comp.type,component_action:action};
+  Object.assign(o,extra||{});
+  const r=await wps_oldHttp(u,'POST','https://personal-act.wps.cn/activity-rubik/activity/component_action',JSON.stringify(o));
+  return r.json;
+}
+async function wps_oldTaskHot(u){
+  const tag='限量爆款',comp=WPS_OLD_COMPONENTS.hot;
+  const list=await wps_oldPageInfo(u,WPS_OLD_FLZX);
+  if(!list){wps_op(u,'❌ '+tag+':page_info 无响应');return;}
+  const node=list.find(c=>c&&c.number===comp.component_number&&c.component_node_id===comp.component_node_id);
+  const ps=(node&&node.privilege_select)||{},details=ps.privilege_select_details||[];
+  if(!details.length){wps_op(u,'⚠️ '+tag+':未找到爆款组件(可能已换期)');return;}
+  if(ps.select_reach_limit){wps_op(u,'✅ '+tag+':已领取(今日已选)');return;}
+  const score=d=>(d.privilege_type==='privilege'?10000:0)+(d.hours||0)*100+(d.nums||0);
+  let last='';
+  for(const d of details.slice().sort((a,b)=>score(b)-score(a))){
+    const j=await wps_oldComponent(u,WPS_OLD_FLZX,comp,'privilege_select.exec',{privilege_select:{group_id:d.group_id,privilege_id:d.privilege_id}});
+    const inner=((j||{}).data||{}).privilege_select||{};
+    if(j&&j.result==='ok'&&inner.success===true){wps_op(u,'✅ '+tag+':成功 '+(d.title||('pid '+d.privilege_id)));return;}
+    last=inner.reason||(j&&(j.msg||j.ext_msg))||'';
+  }
+  wps_op(u,'⚠️ '+tag+':未领到'+(last?'（'+wps_oldClassify(last,'已完成')+'）':''));
+}
+async function wps_oldTaskTrial(u){
+  const tag='会员试用',comp=WPS_OLD_COMPONENTS.trial;
+  const pv=await wps_oldComponent(u,WPS_OLD_FLZX,comp,'divide_prize.preview',{});
+  const details=(((pv||{}).data||{}).divide_prize||{}).divide_prize_details||[];
+  if(!details.length||details.every(d=>d.has_join)){wps_op(u,'✅ '+tag+':全部已申请');return;}
+  const d8=new Date(Date.now()+8*3600*1000);
+  const today=d8.getUTCFullYear()+'-'+String(d8.getUTCMonth()+1).padStart(2,'0')+'-'+String(d8.getUTCDate()).padStart(2,'0');
+  const parts=[];let allGood=true,acted=0;
+  for(const d of details){
+    const name=String(d.title||'奖品').replace(/超级会员/g,'');
+    if(d.has_join){parts.push(name+'已申请');continue;}
+    if(d.stock!=null&&d.stock<=0){parts.push(name+'已领完');allGood=false;continue;}
+    if(acted>0)await wps_rSleep(5); acted++;
+    const su=await wps_oldComponent(u,WPS_OLD_FLZX,comp,'divide_prize.sign_up',{divide_prize:{cycle_id:d.cycle_id,session_id:d.session_id+'_'+today}});
+    const inner=((su||{}).data||{}).divide_prize||{};
+    if(su&&su.result==='ok'&&inner.success===true)parts.push(name+'✓');
+    else{const t=wps_oldClassify(inner.reason||(su&&su.msg),'已申请');parts.push(name+t);if(t!=='已申请')allGood=false;}
+  }
+  wps_op(u,allGood?'✅ '+tag+':全部已申请':'⚠️ '+tag+':'+parts.join(' '));
+}
+async function wps_oldRaw(u,method,url,opts){
+  opts=opts||{};
+  const headers={'User-Agent':WPS_MINI_UA,'Accept':'*/*','X-CSRFToken':'1234567890'};
+  const sid=wps_oldSid(u); if(sid)headers['Cookie']='wps_sid='+sid+';csrf=1234567890';
+  if(opts.body)headers['Content-Type']='application/json';
+  if(opts.signature)headers['Signature']=opts.signature;
+  if(opts.date)headers['Date']=opts.date;
+  const r=await req(method,url,headers,opts.body);
+  return {status:r.status,body:r.body,json:r.json};
+}
+function wps_oldCanonical(obj){const o={};Object.keys(obj).sort().forEach(k=>o[k]=obj[k]);return JSON.stringify(o);}
+async function wps_oldClockIn(u){
+  const tag='小程序打卡';
+  if(!wps_oldSid(u)){wps_op(u,'⚠️ '+tag+':cookie 里没有 wps_sid，跳过');return;}
+  let ss='',cfBody='';
+  for(let i=0;i<2&&!ss;i++){
+    if(i>0)await sleep(2000);
+    const cf=await wps_oldRaw(u,'GET','https://personal-act.wpscdn.cn/srcapi/act/rubik-service/honeycomb-adapter/client/module-info?pid=113&mg_id=47736&id=48312');
+    cfBody=cf.body||''; ss=((((cf.json||{}).data||{}).value||{}).ss)||'';
+  }
+  let s_key='',infBody='',infJson=null;
+  for(const wait of [0,3000,6000,9000]){
+    if(s_key)break;
+    if(wait)await sleep(wait);
+    const inf=await wps_oldRaw(u,'GET','https://personal-bus.wps.cn/activity/clock_in/v1/info?client_type=1&page_index=0&page_size=10');
+    infBody=inf.body||'';infJson=inf.json;s_key=(((inf.json||{}).data||{}).s_key)||'';
+  }
+  if(!ss||!s_key){wps_op(u,'⚠️ '+tag+':接口异常(取 '+(!ss?'ss':'s_key')+' 失败)');return;}
+  const sign=(bodyStr)=>{const date=new Date().toUTCString();return{date,signature:hmacSha256hex(ss,s_key+md5(bodyStr)+date)};};
+  const bodyStr=wps_oldCanonical({client_type:1});
+  const sg=sign(bodyStr);
+  const r=await wps_oldRaw(u,'POST','https://personal-bus.wps.cn/activity/clock_in/v1/clock_in',{body:bodyStr,date:sg.date,signature:sg.signature});
+  if(r.json&&r.json.result==='ok'){
+    const d=r.json.data||{};const rw=d.reward_name||(d.prize&&d.prize.name)||(d.reward&&d.reward.name)||'';
+    wps_op(u,'✅ '+tag+':成功'+(rw?' '+rw:''));
+  }else wps_op(u,'⚠️ '+tag+':'+wps_oldClassify(r.json&&r.json.msg,'已打卡'));
+  // 领昨日奖励
+  const list=((((infJson||{}).data||{}).reward_list||{}).list)||[];
+  const pend=list.filter(rw=>rw&&rw.reward_status===1);
+  if(!pend.length){wps_op(u,list.length?'ℹ️ 昨日奖励:暂无可领':'⚠️ 领奖:未取到奖励列表');return;}
+  const got=[],fail=[];
+  for(const rw of pend){
+    const b=wps_oldCanonical({client_type:1,reward_id:rw.reward_id,clock_in_time:rw.clock_in_time});
+    const s2=sign(b);
+    const rr=await wps_oldRaw(u,'POST','https://personal-bus.wps.cn/activity/clock_in/v1/reward',{body:b,date:s2.date,signature:s2.signature});
+    const name=rw.sku_name||rw.mb_name||'奖励';
+    if(rr.json&&rr.json.result==='ok'&&(rr.json.data||{}).reward_status===true)got.push(name);else fail.push(name);
+    await wps_rSleep(5);
+  }
+  if(got.length)wps_op(u,'✅ 领昨日奖励:'+got.join('、'));
+  if(fail.length)wps_op(u,'⚠️ 待领奖励未领成功(可去小程序手动领):'+fail.join('、'));
+}
+async function wps_oldAppletLottery(u){
+  const tag='小程序抽奖';
+  if(!wps_oldSid(u)){wps_op(u,'⚠️ '+tag+':cookie 里没有 wps_sid，跳过');return;}
+  const t=await wps_oldRaw(u,'GET','https://personal-bus.wps.cn/activity/clock_in/v1/task/lottery_times?position=wx_xcx_clock_activity');
+  if(!t.json||t.json.result!=='ok'){wps_op(u,'⚠️ '+tag+':次数查询失败('+( (t.json&&t.json.msg)||'无响应')+')');return;}
+  const times=Number(t.json.data)||0;
+  if(times<1){wps_op(u,'✅ '+tag+':无可用次数(次数靠浏览任务获得,需在微信小程序里做)');return;}
+  const list=await wps_oldPageInfo(u,WPS_OLD_APPLET);
+  const node=(list||[]).find(c=>c&&c.lottery_v2&&Array.isArray(c.lottery_v2.lottery_list));
+  if(!node){wps_op(u,'⚠️ '+tag+':未找到抽奖组件(可能已换期)');return;}
+  const sess=(node.lottery_v2.lottery_list||[]).find(s=>s&&s.session_id!=null)||{};
+  const got=[];
+  for(let i=0;i<Math.min(times,20);i++){
+    const comp={component_number:node.number,component_node_id:node.component_node_id,type:node.type||45};
+    const j=await wps_oldComponent(u,WPS_OLD_APPLET,comp,'lottery_v2.exec',{lottery_v2:{session_id:sess.session_id!=null?sess.session_id:1}});
+    const inner=((j||{}).data||{}).lottery_v2||{};
+    if(j&&j.result==='ok'&&inner.success===true){got.push(inner.reward_name||'奖品');await wps_rSleep(1);continue;}
+    wps_op(u,(got.length?'✅ ':'⚠️ ')+tag+':抽 '+got.length+' 次'+(got.length?' '+got.join('/'):'')+'（'+wps_oldClassify(inner.send_msg||(j&&j.msg),'次数用完')+'）');
+    return;
+  }
+  wps_op(u,'✅ '+tag+':抽 '+got.length+' 次'+(got.length?' '+got.join('/'):''));
+}
+
 async function wps_main(u) {
   if (!Array.isArray(u.logs)) u.logs = [];
   const cfg = wps_globalConfig(u);
@@ -1488,6 +1642,20 @@ async function wps_main(u) {
     const challenge_data = await wps_challengePageInfo(u) || {};
     const challenge_task_list = challenge_data.task_list || [];
     await wps_challengeExec(u, challenge_task_list);
+  });
+
+  if (cfg.welfare_old) await section('福利中心(原版)', async () => {
+    wps_op(u, '# 开始执行 福利中心(原版) 任务');
+    await wps_oldTaskHot(u);
+    await wps_rSleep(5);
+    await wps_oldTaskTrial(u);
+  });
+
+  if (cfg.clock_in) await section('小程序打卡(原版)', async () => {
+    wps_op(u, '# 开始执行 小程序打卡(原版) 任务');
+    await wps_oldClockIn(u);
+    await wps_rSleep(5);
+    await wps_oldAppletLottery(u);
   });
 
   if (cfg.svip_applet) await section('wps超级会员小程序', async () => {
