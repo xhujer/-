@@ -387,7 +387,7 @@ async function wps_signIn(u, encryptData) {
     var uid = /^\d+$/.test(String(u.user_id)) ? parseInt(u.user_id, 10) : u.user_id;
     var plain = JSON.stringify({ user_id: uid, platform: 8 });
     // aesCbcEncrypt(key,iv,plain) 入参为字符串、内部转 bytes 并返回 base64 密文
-    extra = aesCbcEncrypt(keyStr, keyStr.slice(0, 16), plain);
+    extra = b64encodeBytes($crypto.aes.encrypt(utf8Bytes(plain),{mode:'cbc',key:utf8Bytes(keyStr),iv:utf8Bytes(keyStr.slice(0,16)),padding:'pkcs7'}).ciphertext);
   } catch (e) {
     var msg = '[用户' + u.user_id + '] 本地生成签到参数失败：' + wps_err(e);
     log(msg);
