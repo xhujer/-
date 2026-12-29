@@ -637,8 +637,8 @@ async function wps_lotteryProcess(u, task_list) {
           log('获取浏览任务信息失败，跳过');
           continue;
         }
-        // 原 Utils.r_sleep(10, 11): 长等待缩短为 3-5s(若服务端校验浏览时长可能失败)
-        await sleep(3000 + Math.floor(Math.random() * 2000));
+        // 原 Utils.r_sleep(10, 11): 服务端校验浏览时长,缩短会报 invalid browse,必须等满
+        await sleep(11000 + Math.floor(Math.random() * 1000));
         var is_done1 = await wps_taskFinish(u, token, title, batch_tag);
         if (is_done1) {
           await sleep(800 + Math.floor(Math.random() * 500)); // 原 r_sleep(1)
