@@ -41,7 +41,7 @@ async function capture() {
   const h = $request.headers || {};
   const b = String($request.body || '');
   const tk0 = String(q.access_token || h.access_token || '').trim();
-  if (!/^[0-9a-f]{16,64}$/i.test(tk0)) { $done({}); return; }
+  if (tk0.length<8) { $done({}); return; }
   const list = loadAll().filter(x => x.token);
   const oid0 = String(q.open_id || h.open_id || '').trim();
   const ph0 = q.userNumber || q.userNumberEnc || q.mobile || q.phone || q.userMobile || '';
@@ -51,7 +51,7 @@ async function capture() {
   let ch = false;
   const tk = String(q.access_token || h.access_token || '').trim();
   const oid = String(q.open_id || h.open_id || '').trim();
-  if (/^[0-9a-f]{16,64}$/i.test(tk)) ch = set('token', tk) || ch;
+  if (tk.length>=8) ch = set('token', tk) || ch;
   if (/^o[A-Za-z0-9_-]{10,}$/.test(oid)) ch = set('openid', oid) || ch;
   const ph = q.userNumber || q.userNumberEnc || q.mobile || q.phone || q.userMobile || '';
   if (/^1\d{10}$/.test(ph)) ch = set('phone', ph) || ch;
