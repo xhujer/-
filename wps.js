@@ -102,12 +102,15 @@ function rsaEncrypt(pem,text){
   const readInt=()=>{i++;const l=readLen();let v=0n;for(let j=0;j<l;j++)v=(v<<8n)|BigInt(der[i+j]);i+=l;return v;};
   // outer SEQ
   i++;readLen();
-  // alg SEQ skip
-  i++;const al=readLen();i+=al;
-  // BIT STRING
-  i++;readLen();i++; // unused bits
-  i++;readLen(); // inner SEQ
-  const n=readInt(),e=readInt();
+  let n,e;
+  if(der[i]===0x02){ // PKCS1 RSAPublicKey: SEQ of n,e directly
+    n=readInt();e=readInt();
+  }else{ // SPKI
+    i++;const al=readLen();i+=al;
+    i++;readLen();i++;
+    i++;readLen();
+    n=readInt();e=readInt();
+  }
   const k=Math.ceil(n.toString(16).length/2);
   const msg=utf8Bytes(text);const psLen=k-msg.length-3;
   const em=new Uint8Array(k);em[1]=2;

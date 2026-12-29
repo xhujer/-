@@ -4,7 +4,7 @@
 #!icon = https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
 #!system = iOS,iPadOS
 #!loon_version = 3.5.0
-#!version = 4.1.6
+#!version = 4.1.7
 #!tag = WPS,签到,任务,多账号
 #!type = normal
 
@@ -16,9 +16,9 @@
 账号Cookie = input,"",tag=账号Cookie,desc=可选手动填 备注#ref#cookie 多账号用&分隔,填了优先用这个
 
 [Script]
-http-request ^https:\/\/personal-act\.wps\.cn\/activity-rubik\/activity\/ script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/wps.js?v=4.1.6, requires-body=false, tag=WPS获取Cookie, enable={获取Cookie}, argument=[{清空全部账号},{调试模式}], img-url=https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
+http-request ^https:\/\/personal-act\.wps\.cn\/activity-rubik\/activity\/ script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/wps.js?v=4.1.7, requires-body=false, tag=WPS获取Cookie, enable={获取Cookie}, argument=[{清空全部账号},{调试模式}], img-url=https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
 
-cron {签到时间} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/wps.js?v=4.1.6, enable=true, tag=WPS多账号签到, timeout=1800, argument=[{账号Cookie}], img-url=https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
+cron {签到时间} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/wps.js?v=4.1.7, enable=true, tag=WPS多账号签到, timeout=1800, argument=[{账号Cookie}], img-url=https://raw.githubusercontent.com/BOBOLAOSHIV587/Rules/main/Icons/AppIcons/Image/App/WPS.png
 
 [Mitm]
 hostname = personal-act.wps.cn
