@@ -1,12 +1,5 @@
-// WPS Office 每日签到 Loon 版 v4.1.0（移植自 Python v4.1.0 by Rex）
-// 功能：WPS任务中心 / 天天领福利 / WPS挑战计划（办公助手已结束默认关；超级会员小程序依赖YYB协议跳过）
-// 账号：开「获取Cookie」打开WPS活动页自动抓取（多账号），或插件设置填 备注#ref#cookie 多账号&分隔
 const log=m=>console.log(String(m));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const maskPhone=p=>String(p||'').replace(/^(\d{3})\d{4}(\d{4})$/,'$1****$2');
-const qs=o=>Object.keys(o||{}).filter(k=>o[k]!=null).map(k=>encodeURIComponent(k)+'='+encodeURIComponent(String(o[k]))).join('&');
-const form=qs;
-const randStr=n=>{let s='';const c='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';for(let i=0;i<n;i++)s+=c[Math.floor(Math.random()*c.length)];return s;};
 function utf8Bytes(s){const e=unescape(encodeURIComponent(String(s)));const a=new Uint8Array(e.length);for(let i=0;i<e.length;i++)a[i]=e.charCodeAt(i);return a;}
 function bytesUtf8(a){let s='';for(let i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);try{return decodeURIComponent(escape(s));}catch(e){return s;}}
 function hexBytes(h){h=String(h).replace(/\s/g,'');const a=new Uint8Array(h.length/2);for(let i=0;i<a.length;i++)a[i]=parseInt(h.substr(i*2,2),16);return a;}
@@ -14,9 +7,7 @@ function bytesHex(a){return Array.from(a).map(b=>b.toString(16).padStart(2,'0'))
 const B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 function b64encodeBytes(a){let o='';for(let i=0;i<a.length;i+=3){const x=a[i],y=i+1<a.length?a[i+1]:0,z=i+2<a.length?a[i+2]:0;o+=B64[x>>2]+B64[((x&3)<<4)|(y>>4)]+(i+1<a.length?B64[((y&15)<<2)|(z>>6)]:'=')+(i+2<a.length?B64[z&63]:'=');}return o;}
 function b64decodeBytes(s){s=String(s).replace(/[^A-Za-z0-9+/=]/g,'');const a=[];for(let i=0;i<s.length;i+=4){const v=[0,1,2,3].map(j=>B64.indexOf(s[i+j]));a.push((v[0]<<2)|(v[1]>>4));if(s[i+2]!=='=')a.push(((v[1]&15)<<4)|(v[2]>>2));if(s[i+3]!=='=')a.push(((v[2]&3)<<6)|v[3]);}return new Uint8Array(a);}
-const b64encode = s => b64encodeBytes(utf8Bytes(s));
-const b64decode = s => bytesUtf8(b64decodeBytes(s));
-// MD5
+
 function md5(input){
   const bytes = typeof input==='string'?utf8Bytes(input):input;
   const S=[7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
@@ -40,7 +31,7 @@ function md5(input){
   [a0,b0,c0,d0].forEach((v,i)=>od.setUint32(i*4,v,true));
   return bytesHex(out);
 }
-// SHA256
+
 function sha256bytes(input){
   const bytes=typeof input==='string'?utf8Bytes(input):input;
   const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
@@ -62,7 +53,6 @@ function sha256bytes(input){
   }
   const out=new Uint8Array(32);const od=new DataView(out.buffer);h.forEach((v,i)=>od.setUint32(i*4,v));return out;
 }
-const sha256hex = s => bytesHex(sha256bytes(s));
 function hmacSha256hex(key,msg){
   let k=typeof key==='string'?utf8Bytes(key):key;
   if(k.length>64)k=sha256bytes(k);
@@ -73,39 +63,25 @@ function hmacSha256hex(key,msg){
   const ih=sha256bytes(inner);const outer=new Uint8Array(96);outer.set(op);outer.set(ih,64);
   return bytesHex(sha256bytes(outer));
 }
-// AES via Loon $crypto (Build>=988)
+
 function aesKeyBytes(key){return typeof key==='string'?( /^[0-9a-fA-F]+$/.test(key)&&key.length%2===0&&[32,48,64].includes(key.length)?hexBytes(key):utf8Bytes(key)):key;}
 function aesCbcEncrypt(key,iv,plain){
   const r=$crypto.aes.encrypt(utf8Bytes(plain),{mode:'cbc',key:aesKeyBytes(key),iv:typeof iv==='string'?utf8Bytes(iv):iv,padding:'pkcs7'});
   return b64encodeBytes(r.ciphertext);
 }
-function aesCbcDecrypt(key,iv,cipher){
-  let data;
-  if(typeof cipher==='string'&&/^[0-9a-fA-F]+$/.test(cipher)&&cipher.length%2===0&&cipher.length>=32)data=hexBytes(cipher);
-  else data=b64decodeBytes(cipher);
-  const ivb=typeof iv==='string'?( /^[0-9a-fA-F]{32}$/.test(iv)?hexBytes(iv):utf8Bytes(iv)):iv;
-  return bytesUtf8($crypto.aes.decrypt(data,{mode:'cbc',key:aesKeyBytes(key),iv:ivb,padding:'pkcs7'}));
-}
-function aesEcbEncrypt(key,plain){
-  const r=$crypto.aes.encrypt(utf8Bytes(plain),{mode:'ecb',key:aesKeyBytes(key),padding:'pkcs7'});
-  return b64encodeBytes(r.ciphertext);
-}
-function aesEcbDecrypt(key,cipher){
-  return bytesUtf8($crypto.aes.decrypt(b64decodeBytes(cipher),{mode:'ecb',key:aesKeyBytes(key),padding:'pkcs7'}));
-}
-// RSA PKCS1 v1.5
+
 function rsaEncrypt(pem,text){
   const der=b64decodeBytes(String(pem).replace(/-----[^-]+-----/g,''));
-  // parse SubjectPublicKeyInfo: find BIT STRING containing RSAPublicKey SEQ of two INTEGERs
+
   let i=0;
   const readLen=()=>{let l=der[i++];if(l&0x80){const n=l&0x7f;l=0;for(let j=0;j<n;j++)l=(l<<8)|der[i++];}return l;};
   const readInt=()=>{i++;const l=readLen();let v=0n;for(let j=0;j<l;j++)v=(v<<8n)|BigInt(der[i+j]);i+=l;return v;};
-  // outer SEQ
+
   i++;readLen();
   let n,e;
-  if(der[i]===0x02){ // PKCS1 RSAPublicKey: SEQ of n,e directly
+  if(der[i]===0x02){
     n=readInt();e=readInt();
-  }else{ // SPKI
+  }else{
     i++;const al=readLen();i+=al;
     i++;readLen();i++;
     i++;readLen();
@@ -123,7 +99,7 @@ function rsaEncrypt(pem,text){
   for(let j=k-1;j>=0;j--){out[j]=Number(v&255n);v>>=8n;}
   return b64encodeBytes(out);
 }
-// HTTP
+
 function req(method,url,headers,body){
   return new Promise(resolve=>{
     const opts={url,headers:headers||{},timeout:20000,'auto-redirect':false,'auto-cookie':false};
@@ -139,16 +115,11 @@ function req(method,url,headers,body){
 
 const hmacSha256=hmacSha256hex;
 
-// ===== WPS part1: generate_sign / RNL 初始化 / 签到 / 任务中心 / 天天领福利 =====
-// 依赖全局: log, sleep, req, md5, hmacSha256, b64encode, aesCbcEncrypt, rsaEncrypt
-// 约定: u = {cookie, ref, mobile, logs:[], log(msg)}; self.xxx 存 u.xxx(原蛇形名)
-// 说明: wps_generateSign / wps_init 为同步函数(调用方 await 亦兼容); 其余方法均为 async。
-
 function wps_getUtcString() {
-  var weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']; // Python weekday(): Mon=0
+  var weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var now = new Date();
-  // JS getUTCDay(): Sun=0..Sat=6 -> 转 Python Mon=0..Sun=6
+
   var weekday = weekdays[(now.getUTCDay() + 6) % 7];
   function p2(n) { return (n < 10 ? '0' : '') + n; }
   return weekday + ', ' + p2(now.getUTCDate()) + ' ' + months[now.getUTCMonth()] + ' ' +
@@ -168,7 +139,6 @@ function wps_generateSign(t, i, r) {
   return { date: utcTime, signature: u };
 }
 
-// ---------- 内部小工具 ----------
 function wps_err(e) { return (e && e.message) ? e.message : String(e); }
 
 function wps_parseCookie(cookieStr) {
@@ -193,10 +163,9 @@ function wps_csrf(u) {
   if (u.act_csrf_token) return u.act_csrf_token;
   return wps_parseCookie(u.cookie).act_csrf_token;
 }
-// Python self.operation_logs.append(msg) -> u.log(msg) 记录结果行
+
 function wps_opLog(u, msg) { if (u && typeof u.log === 'function') u.log(msg); }
 
-// 合并响应 Set-Cookie 回 u.cookie(原 requests session 行为); 保守解析, 属性名过滤
 function wps_mergeSetCookie(u, respHeaders) {
   if (!u || !respHeaders) return;
   var raw = null;
@@ -228,7 +197,6 @@ function wps_mergeSetCookie(u, respHeaders) {
   if (dict.act_csrf_token) u.act_csrf_token = dict.act_csrf_token;
 }
 
-// 组装请求头: 带 Cookie: u.cookie; 无 UA 时补 session 默认 UA(原 RnlRequest headers)
 function wps_headers(u, headers) {
   var h = {};
   var hasUA = false;
@@ -248,7 +216,6 @@ async function wps_req(u, method, url, headers, body) {
   return resp;
 }
 
-// base64 -> ASCII 字符串(encryptData 是 base64 编码的 PEM 文本)
 function wps_b64ToStr(b64) {
   var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   var str = String(b64).replace(/[^A-Za-z0-9+/=]/g, '');
@@ -265,28 +232,6 @@ function wps_b64ToStr(b64) {
   return out;
 }
 
-// 字符串 -> UTF-8 bytes 数组
-function wps_strBytes(s) {
-  s = String(s);
-  var bytes = [];
-  for (var i = 0; i < s.length; i++) {
-    var code = s.charCodeAt(i);
-    if (code < 0x80) {
-      bytes.push(code);
-    } else if (code < 0x800) {
-      bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
-    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < s.length) {
-      var cp = 0x10000 + ((code - 0xd800) << 10) + (s.charCodeAt(++i) - 0xdc00);
-      bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
-    } else {
-      bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
-    }
-  }
-  return bytes;
-}
-
-// ---------- RNL.__init__ ----------
-// ref/isApplet 可省略: 分别取 u.ref / u.is_applet; proxies 参数在 Loon 下丢弃
 function wps_init(u, ref, isApplet) {
   var newC;
   if (typeof u.cookie === 'string') {
@@ -323,24 +268,23 @@ function wps_init(u, ref, isApplet) {
     TOKEN_FINISH: 'task_center.token_finish',
     REWARD: 'task_center.reward'
   };
-  u.operation_logs = u.logs || (u.logs = []); // 与 u.logs 同一数组, 实际记录走 u.log
+  u.operation_logs = u.logs || (u.logs = []);
   u.global_config = {
-    task_center: true,        // WPS任务中心
-    fragment_collect: false,  // 办公助手 2026.03.16结束
-    lottery3: true,           // 天天领福利
-    svip_applet: u.is_applet !== '0', // 超级会员applet
-    challenge: true           // WPS挑战计划
+    task_center: true,
+    fragment_collect: false,
+    lottery3: true,
+    svip_applet: u.is_applet !== '0',
+    challenge: true
   };
   u.skip_keywords = ['邀请', 'PDF转换', 'PDF合并', '语音速记', '关注',
     '消费', '开通会员', '认证', '上喜马拉雅',
     '微博', '苏宁易购', '添加'];
-  // 驼峰别名(方便其它模块)
+
   u.actCsrfToken = u.act_csrf_token;
   u.userId = u.user_id;
   return u;
 }
 
-// ---------- get_public_key ----------
 async function wps_getPublicKey(u) {
   var headers = {
     'accept': 'application/json, text/plain, */*',
@@ -365,10 +309,6 @@ async function wps_getPublicKey(u) {
   return null;
 }
 
-// ---------- sign_in ----------
-// 本地生成 token/extra: key = 22位随机字符 + 10位秒级时间戳;
-// token = RSA_PKCS1v15(key); extra = base64(AES-256-CBC(key, iv=key[:16], 明文))
-// 注: 假设全局 aesCbcEncrypt 内部做 PKCS7 填充(原 Python 手工 PKCS7 后加密)
 async function wps_signIn(u, encryptData) {
   var token, extra;
   try {
@@ -376,20 +316,18 @@ async function wps_signIn(u, encryptData) {
       log('[用户' + u.user_id + '] 缺少 WPS 公钥，跳过签到');
       return null;
     }
-    // 1) 生成 32 位密钥串(字符集与原 Python 一致)
+
     var charset = '0123456789abcdefghijklmnopqrstuvwxyz';
     var keyStr = '';
     for (var i = 0; i < 22; i++) keyStr += charset[Math.floor(Math.random() * charset.length)];
     keyStr += String(Math.floor(Date.now() / 1000));
 
-    // 2) token = RSA 公钥加密 keyStr(PKCS1 v1.5); encryptData 为 base64(PEM)
     var pem = String(encryptData).indexOf('-----BEGIN') >= 0 ? String(encryptData) : wps_b64ToStr(encryptData);
     token = await rsaEncrypt(pem, keyStr);
 
-    // 3) extra = AES-256-CBC 加密明文 JSON, iv 取 key 前 16 位
     var uid = /^\d+$/.test(String(u.user_id)) ? parseInt(u.user_id, 10) : u.user_id;
     var plain = JSON.stringify({ user_id: uid, platform: 8 });
-    // aesCbcEncrypt(key,iv,plain) 入参为字符串、内部转 bytes 并返回 base64 密文
+
     extra = b64encodeBytes($crypto.aes.encrypt(utf8Bytes(plain),{mode:'cbc',key:utf8Bytes(keyStr),iv:utf8Bytes(keyStr.slice(0,16)),padding:'pkcs7'}).ciphertext);
   } catch (e) {
     var msg = '[用户' + u.user_id + '] 本地生成签到参数失败：' + wps_err(e);
@@ -452,7 +390,6 @@ async function wps_signIn(u, encryptData) {
   return null;
 }
 
-// ---------- common_component_action ----------
 async function wps_commonComponentAction(u, task_id, title, component_action) {
   var headers = {
     'accept': 'application/json, text/plain, */*',
@@ -517,7 +454,6 @@ async function wps_commonComponentAction(u, task_id, title, component_action) {
   }
 }
 
-// ---------- common_reward_component_action ----------
 async function wps_commonRewardComponentAction(u, task_id, title) {
   var headers = {
     'accept': 'application/json, text/plain, */*',
@@ -582,8 +518,6 @@ async function wps_commonRewardComponentAction(u, task_id, title) {
   }
 }
 
-// ---------- task_info ----------
-// 返回 start_time(毫秒) + data.start_at, 失败返回 null
 async function wps_taskInfo(u, token) {
   var headers = {
     'accept': 'application/json, text/plain, */*',
@@ -617,7 +551,6 @@ async function wps_taskInfo(u, token) {
   }
 }
 
-// ---------- lottery_process ----------
 async function wps_lotteryProcess(u, task_list) {
   if (!task_list || !task_list.length) return;
   var skipKeywords = u.skip_keywords || ['邀请', 'PDF转换', 'PDF合并', '语音速记', '关注',
@@ -640,14 +573,14 @@ async function wps_lotteryProcess(u, task_list) {
           log('获取浏览任务信息失败，跳过');
           continue;
         }
-        // 原 Utils.r_sleep(10, 11): 服务端校验浏览时长,缩短会报 invalid browse,必须等满
+
         await sleep(11000 + Math.floor(Math.random() * 1000));
         var is_done1 = await wps_taskFinish(u, token, title, batch_tag);
         if (is_done1) {
-          await sleep(800 + Math.floor(Math.random() * 500)); // 原 r_sleep(1)
+          await sleep(800 + Math.floor(Math.random() * 500));
           await wps_commonRewardComponentAction(u, task_id, title);
         }
-        await sleep(800 + Math.floor(Math.random() * 500)); // 原 r_sleep(1)
+        await sleep(800 + Math.floor(Math.random() * 500));
       }
       continue;
     }
@@ -661,14 +594,13 @@ async function wps_lotteryProcess(u, task_list) {
     }
     var is_done = await wps_commonComponentAction(u, task_id, title);
     if (is_done) {
-      await sleep(800 + Math.floor(Math.random() * 500)); // 原 r_sleep(1)
+      await sleep(800 + Math.floor(Math.random() * 500));
       await wps_commonRewardComponentAction(u, task_id, title);
     }
-    await sleep(800 + Math.floor(Math.random() * 500)); // 原 r_sleep(1)
+    await sleep(800 + Math.floor(Math.random() * 500));
   }
 }
 
-// ---------- task_finish ----------
 async function wps_taskFinish(u, token, title, batch_tag) {
   var headers = {
     'User-Agent': wps_ua(u),
@@ -711,7 +643,6 @@ async function wps_taskFinish(u, token, title, batch_tag) {
   }
 }
 
-// ---------- fragment_collect_sign_in ----------
 async function wps_fragmentCollectSignIn(u) {
   var headers = {
     'accept': 'application/json, text/plain, */*',
@@ -730,7 +661,7 @@ async function wps_fragmentCollectSignIn(u) {
     'sec-fetch-site': 'same-origin',
     'x-act-csrf-token': wps_csrf(u)
   };
-  var now = new Date(); // 本地日期, 同 Python datetime.now()
+  var now = new Date();
   function p2(n) { return (n < 10 ? '0' : '') + n; }
   var sign_date = now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate());
   var reqBody = {
@@ -786,7 +717,6 @@ async function wps_fragmentCollectSignIn(u) {
   }
 }
 
-// ---------- lottery_v22(天天领福利抽奖, session_id=3001) ----------
 async function wps_lotteryV22(u) {
   var headers = {
     'accept': 'application/json, text/plain, */*',
@@ -846,7 +776,6 @@ async function wps_lotteryV22(u) {
   }
 }
 
-// ---------- lottery_v2(任务中心抽奖, session_id=2) ----------
 async function wps_lotteryV2(u) {
   var headers = {
     'sec-ch-ua-platform': '"Windows"',
@@ -899,12 +828,6 @@ async function wps_lotteryV2(u) {
     return false;
   }
 }
-
-// WPS part2：page_info / page_info2 / page_info3 / components_action2 / lottery_exec / done_task2_handler
-// 移植自 part2.py（RNL 类方法）。约定：u={cookie,ref,mobile,logs:[],log(msg)}，
-// self.user_id -> u.userId（无则 u.mobile），self.operation_logs -> u.logs，logger -> log()，
-// self.de['REWARD'] = 'task_center.reward'（原 __init__ 定义，此处内联）。
-// 原 RnlRequest 会话默认带 User-Agent，故每个请求头都补上同一 UA；Cookie 统一取 u.cookie。
 
 async function wps_pageInfo(u) {
   const uid = u.userId != null ? u.userId : (u.mobile || '');
@@ -964,7 +887,7 @@ async function wps_pageInfo(u) {
         task_list: taskList,
       };
     }
-    return null; // 原版 result!=ok 时隐式返回 None
+    return null;
   } catch (e) {
     log('[用户' + uid + '] 获取用户信息异常：' + (e && e.message ? e.message : e));
     return null;
@@ -996,7 +919,7 @@ async function wps_pageInfo2(u) {
     if (!response) throw new Error('响应非JSON: ' + String(r.body || '').slice(0, 120));
     let taskList = null;
     let lotteryTimes = null;
-    // 原版不判断 result，直接遍历 data（data 缺失即抛错走 catch 返回 null）
+
     for (const item of response.data) {
       if ('task_center' in item && item.task_center && 'task_list' in item.task_center) {
         taskList = item.task_center.task_list;
@@ -1053,14 +976,14 @@ async function wps_pageInfo3(u) {
           for (const session of (item.lottery_v2.lottery_list || [])) {
             if (session.times) {
               lotteryTimes = session.times;
-              break; // 只跳出内层，外层后续 item 仍可覆盖（与原版一致）
+              break;
             }
           }
         }
       }
       return { lottery_times: lotteryTimes };
     }
-    return null; // 原版 result!=ok 时隐式返回 None
+    return null;
   } catch (e) {
     log('[用户' + uid + '] 获取用户信息异常：' + (e && e.message ? e.message : e));
     return null;
@@ -1095,7 +1018,7 @@ async function wps_componentsAction2(u, taskId, title) {
       component_node_id: 'FN1740387182DaYX',
     },
     component_type: 14,
-    component_action: 'task_center.reward', // self.de['REWARD']
+    component_action: 'task_center.reward',
     task_center: { task_id: taskId },
   };
   try {
@@ -1183,7 +1106,7 @@ async function wps_lotteryExec(u) {
     const lotteryMsg = '抽奖失败：' + (respJson.msg != null ? respJson.msg : '未知错误');
     log('[用户' + uid + '] ' + lotteryMsg);
     u.logs.push(lotteryMsg);
-    return null; // 原版失败返回 None，异常返回 False，调用方需区分
+    return null;
   } catch (e) {
     const lotteryMsg = '抽奖异常：' + (e && e.message ? e.message : e);
     log('[用户' + uid + '] ' + lotteryMsg);
@@ -1206,22 +1129,16 @@ async function wps_doneTask2Handler(u, taskList2, firstTask) {
     if (firstTask) {
       if (title.indexOf('每日访问当前活动') !== -1) {
         await wps_componentsAction2(u, taskId, title);
-        await sleep(2000 + Math.random() * 1000); // 原 Utils.r_sleep(2) = 随机 2~3s
+        await sleep(2000 + Math.random() * 1000);
         return;
       }
     } else {
       if (title.indexOf('每日访问当前活动') !== -1) continue;
       await wps_componentsAction2(u, taskId, title);
-      await sleep(2000 + Math.random() * 1000); // 原 Utils.r_sleep(2) = 随机 2~3s
+      await sleep(2000 + Math.random() * 1000);
     }
   }
 }
-
-// ===== WPS part3：挑战计划 + 单账号主流程（移植自 Python v4.10 challenge_*/main/read_users_from_env）=====
-// 约定：全局 log/sleep(ms)/req(method,url,headers,body)->{status,headers,body,json}
-// u = {cookie, ref, mobile, logs:[], log(msg)}；其它模块函数 wps_ 前缀驼峰（wps_pageInfo 等）
-// 本片段只定义函数，不顶层执行；多账号入口/推送由拼接方负责。
-// 跳过：applet_sign（超级会员小程序，依赖 YYB 协议）、代理模块（RnlProxy）。
 
 const WPS_DE = {
   PROMOTIONAL_MATERIAL: 'task_center.promotional_material',
@@ -1234,16 +1151,15 @@ const WPS_SKIP_KEYWORDS = ['邀请', 'PDF转换', 'PDF合并', '语音速记', '
   '消费', '开通会员', '认证', '上喜马拉雅', '微博', '苏宁易购', '添加'];
 const WPS_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Edg/134.0.0.0';
 
-// Python global_config 默认值；可用 u.config / u.globalConfig 逐项覆盖
 function wps_globalConfig(u) {
   const cfg = {
-    task_center: true,        // WPS任务中心
-    fragment_collect: false,  // 办公助手 2026.03.16结束
-    lottery3: true,           // 天天领福利
-    svip_applet: !!(u && u.ref), // 超级会员applet（Loon版跳过，见 wps_main）
-    challenge: true,          // WPS挑战计划
-    welfare_old: true,        // 原版福利中心(限量爆款/会员试用)
-    clock_in: true,           // 原版小程序打卡/领奖/抽奖
+    task_center: true,
+    fragment_collect: false,
+    lottery3: true,
+    svip_applet: !!(u && u.ref),
+    challenge: true,
+    welfare_old: true,
+    clock_in: true,
   };
   const over = (u && (u.config || u.globalConfig)) || {};
   for (const k in over) cfg[k] = over[k];
@@ -1256,16 +1172,14 @@ function wps_cookieVal(u, name) {
   return m ? m[1].trim() : '';
 }
 function wps_uid(u) { return (u && (u.user_id || u.uid || u.mobile)) || wps_cookieVal(u, 'uid') || '未知'; }
-// operation_logs：进 u.logs（汇总推送用）+ 控制台；纯 info 只走 log()，与 Python 一致
+
 function wps_op(u, msg) {
   if (u) { if (!Array.isArray(u.logs)) u.logs = []; u.logs.push(msg); }
   log(msg);
 }
-// Utils.r_sleep(s)：随机 s ~ s+1 秒
-function wps_rSleep(s) { return sleep(Math.round(((s == null ? 1 : s) + Math.random()) * 1000)); }
-// wps_err 见 part1
 
-// challenge_component_action(title, task_id, component_action=None, action_name=None)
+function wps_rSleep(s) { return sleep(Math.round(((s == null ? 1 : s) + Math.random()) * 1000)); }
+
 async function wps_challengeComponentAction(u, title, task_id, component_action, action_name) {
   if (!Array.isArray(u.logs)) u.logs = [];
   component_action = component_action || WPS_DE.FINISH;
@@ -1328,8 +1242,6 @@ async function wps_challengeComponentAction(u, title, task_id, component_action,
   }
 }
 
-// challenge_page_info() -> {task_list, lottery_times} | null
-// 注：Python 原版 lottery_times 从未赋值恒为 None，此处原样保留 null。
 async function wps_challengePageInfo(u) {
   const headers = {
     'accept': 'application/json, text/plain, */*',
@@ -1362,14 +1274,13 @@ async function wps_challengePageInfo(u) {
       }
       return { task_list: task_list, lottery_times: lottery_times };
     }
-    return null; // Python: result != ok 时隐式返回 None
+    return null;
   } catch (e) {
     log(`[用户${wps_uid(u)}] 获取WPS挑战计划任务列表异常：${wps_err(e)}`);
     return null;
   }
 }
 
-// challenge_exec(task_list)
 async function wps_challengeExec(u, task_list) {
   if (!task_list || !task_list.length) return;
   const skip = (u && u.skip_keywords) || WPS_SKIP_KEYWORDS;
@@ -1386,8 +1297,6 @@ async function wps_challengeExec(u, task_list) {
   }
 }
 
-// read_users_from_env()：Loon 无环境变量，改为解析传入字符串（每行 备注#ref#cookie，无ref写 备注##cookie）
-// 返回 [{username, ref, cookie, is_applet}]；cookie 中若含 # 一并保留（Python 原版会截断，此处不截）。
 function wps_readUsersFromEnv(str) {
   const users = [];
   for (const line of String(str || '').trim().split('\n')) {
@@ -1408,10 +1317,6 @@ function wps_readUsersFromEnv(str) {
   return users;
 }
 
-// main() 单账号主流程：按 Python 顺序逐段执行，每段 try/catch 记录后继续下一段。
-// 返回 {success, msg}（对应 Python 的 (True/None, final_msg)）；汇总同时在 u.logs。
-
-// ===== 原版独有功能合并：福利中心(限量爆款/会员试用) + 小程序打卡/领奖/抽奖 =====
 const WPS_OLD_FLZX={activity_number:'HD2025031721339450',page_number:'YM2025060910400185',filter:{cs_from:'',mk_key:'',position:'ios_flzx_grzxsdjg3001'}};
 const WPS_OLD_COMPONENTS={
   hot:{component_number:'ZJ2025041115200788',component_node_id:'FN1744358694RbIn',type:31},
@@ -1523,7 +1428,7 @@ async function wps_oldClockIn(u){
     const d=r.json.data||{};const rw=d.reward_name||(d.prize&&d.prize.name)||(d.reward&&d.reward.name)||'';
     wps_op(u,'✅ '+tag+':成功'+(rw?' '+rw:''));
   }else wps_op(u,'⚠️ '+tag+':'+wps_oldClassify(r.json&&r.json.msg,'已打卡'));
-  // 领昨日奖励
+
   const list=((((infJson||{}).data||{}).reward_list||{}).list)||[];
   const pend=list.filter(rw=>rw&&rw.reward_status===1);
   if(!pend.length){wps_op(u,list.length?'ℹ️ 昨日奖励:暂无可领':'⚠️ 领奖:未取到奖励列表');return;}
@@ -1566,7 +1471,7 @@ async function wps_main(u) {
   if (!Array.isArray(u.logs)) u.logs = [];
   const cfg = wps_globalConfig(u);
   const uid = wps_uid(u);
-  // 逐段隔离：一段异常只记录，不中断后续功能（Python 原版无此隔离，任务中心致命错误会直接 return）
+
   async function section(name, fn) {
     try { await fn(); }
     catch (e) { wps_op(u, `[用户${uid}] ${name}异常：${wps_err(e)}`); }
@@ -1663,7 +1568,7 @@ async function wps_main(u) {
 
   if (cfg.svip_applet) await section('wps超级会员小程序', async () => {
     wps_op(u, '# 开始执行 wps超级会员小程序 任务(签到+浏览任务)');
-    // applet_sign() 跳过：依赖 YYB 协议（getCode/operateWxData），Loon 版不移植
+
     wps_op(u, '超级会员小程序：依赖YYB协议，Loon版跳过');
     log('# 执行完成 wps超级会员小程序 任务');
   });
@@ -1672,7 +1577,6 @@ async function wps_main(u) {
   return { success: true, msg: final_msg };
 }
 
-// ===== 入口：抓取 / 定时 =====
 const WPS_STORE_KEY='wps_accounts';
 function wps_loadAccounts(){try{return JSON.parse($persistentStore.read(WPS_STORE_KEY)||'[]');}catch(e){return[];}}
 function wps_saveAccounts(l){$persistentStore.write(JSON.stringify(l),WPS_STORE_KEY);}
