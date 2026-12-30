@@ -4,7 +4,8 @@ const API_BASE = "https://api.xiaoheihe.cn";
 const DATA_BASE = "https://data.xiaoheihe.cn";
 const PATH_TASK_LIST = "/task/list_v2/";
 const PATH_SIGN = "/task/sign_v3/sign";
-const PATH_SIGN_STATE = "/task/sign_v3/get_sign_state";
+const PATH_SIGN_STATE = "/task/sign_v4/get_sign_state";
+const PATH_SIGN_STATE_V3 = "/task/sign_v3/get_sign_state";
 const PATH_SIGN_LIST = "/task/sign_list/";
 const PATH_FEEDS = "/bbs/app/feeds";
 const PATH_GAME_RECOMMEND = "/game/all_recommend/v2";
@@ -467,13 +468,19 @@ function rsaPkcs1Encrypt(aesKeyBytes){
   for (let i = k - 1; i >= 0; i -= 1) { out[i] = Number(c & 0xffn); c >>= 8n; }
   return out;
 }
+function androidBase64(bytes){
+  const raw = bytesToBase64(bytes);
+  const lines = [];
+  for (let i = 0; i < raw.length; i += 76) lines.push(raw.slice(i, i + 76));
+  return lines.join("\n") + "\n";
+}
 function encryptReportLocal(textPayload, timeSec){
   const aesKeyHex = randomString(16).split("").map(() => "0123456789abcdef".charAt(Math.floor(Math.random() * 16))).join("");
   const aesKey = utf8Bytes(aesKeyHex);
   const payloadBytes = gzipStored(utf8Bytes(String(textPayload)));
   const enc = aesCbcEncryptPkcs7(aesKey, utf8Bytes(REPORT_IV), payloadBytes);
-  const data = bytesToBase64(enc);
-  const key = bytesToBase64(rsaPkcs1Encrypt(aesKey));
+  const data = androidBase64(enc);
+  const key = androidBase64(rsaPkcs1Encrypt(aesKey));
   return { data: data, key: key, sid: md5(key + String(timeSec)) + md5(data), time: String(timeSec) };
 }
 
@@ -1381,6 +1388,9 @@ function extractTaskList(payload) {
   return {
     nickname: toText(user.username),
     coin: toText(levelInfo.coin),
+    exp: toText(levelInfo.exp),
+    level: toText(levelInfo.level),
+    maxExp: toText(levelInfo.max_exp),
     tasks
   };
 }
@@ -1485,17 +1495,17 @@ function extractComment(payload) {
   return null;
 }
 
-function buildShareReport(action, source, extra) {
+function buildShareReport(action, source, extra, sessionId) {
+  const addition = Object.assign({}, extra || {}, { src: source });
+  if (action !== "show") addition.plat = "WechatSession";
+  if (sessionId) addition.h_session_id = sessionId;
   return JSON.stringify({
     events: [
       {
         type: action === "tap" ? "4" : "3",
-        path: action === "tap" ? "/share/behavior/tap" : "/share/behavior/success",
+        path: "/share/behavior/" + action,
         time: String(Math.floor(Date.now() / 1000)),
-        addition: Object.assign({}, extra || {}, {
-          src: source,
-          plat: "WechatSession"
-        })
+        addition
       }
     ]
   });
@@ -1503,13 +1513,13 @@ function buildShareReport(action, source, extra) {
 
 async function sendShareEvents(account, source, extra) {
   const sessionId = randomUuid();
-  const actions = ["tap", "success"];
+  const actions = ["show", "tap", "success"];
   for (let i = 0; i < actions.length; i += 1) {
     const action = actions[i];
     const payload = await postEncryptedForm(
       account,
       PATH_DATA_REPORT,
-      buildShareReport(action, source, extra),
+      buildShareReport(action, source, extra, sessionId),
       { type: "104", session_id: sessionId },
       DATA_BASE
     );
@@ -1573,19 +1583,43 @@ function shortPayload(payload) {
   }
 }
 
-async function readSignState(account) {
-  const payload = await appGet(account, PATH_SIGN_STATE);
+function parseSignState(payload) {
   const result =
     payload && payload.result && typeof payload.result === "object" ? payload.result : {};
+  const popup =
+    result.popup && typeof result.popup === "object" && result.popup.data &&
+    typeof result.popup.data === "object"
+      ? result.popup.data
+      : {};
+  const pick = (key) => toText(result[key] != null ? result[key] : popup[key]);
   return {
     status: toText(payload && payload.status),
     state: toText(result.state || result.sign_state || result.sign_status),
     message: toText(payload && (payload.msg || payload.message)),
-    coin: toText(result.sign_in_coin),
-    exp: toText(result.sign_in_exp),
-    streak: toText(result.sign_in_streak),
+    coin: pick("sign_in_coin"),
+    exp: pick("sign_in_exp"),
+    streak: pick("sign_in_streak"),
+    signedDate: pick("signed_date"),
     raw: shortPayload(payload)
   };
+}
+
+async function readSignState(account) {
+  const payload = await appGet(account, PATH_SIGN_STATE);
+  const state = parseSignState(payload);
+  if (state.status === OK_STATE) return state;
+  try {
+    const fallback = parseSignState(await appGet(account, PATH_SIGN_STATE_V3));
+    if (fallback.status === OK_STATE) return fallback;
+  } catch (_) {}
+  return state;
+}
+
+function signedToday(state) {
+  if (!state || !/^(ok|ignore)$/i.test(toText(state.state))) return false;
+  const signedDate = Number(state.signedDate);
+  if (!signedDate) return false;
+  return signedDate === Math.floor((Date.now() / 1000 + 8 * 3600) / 86400);
 }
 
 function localDateKey(tsSec) {
@@ -1676,7 +1710,7 @@ async function executeSign(account, options) {
     }
   }
   if (last) {
-    if (last.status === OK_STATE && isSignedState(last.state) && hasSignEvidence(last)) {
+    if (last.status === OK_STATE && (signedToday(last) || (isSignedState(last.state) && hasSignEvidence(last)))) {
       return {
         ok: true,
         already: true,
@@ -1760,7 +1794,8 @@ async function executeSignWeb(account) {
     await sleep(2000);
     cal = await readSignList(account);
     if (cal.todaySigned === true) {
-      const detail = signDetailText({ coin: toText(result.sign_in_coin), exp: toText(result.sign_in_exp), streak: toText(result.sign_in_streak) });
+      const parsed = parseSignState(payload);
+      const detail = signDetailText(parsed);
       return { ok: true, webOnly: true, message: detail ? "签到成功 " + detail : "签到成功（web 签到日历已确认）" };
     }
   }
@@ -1999,10 +2034,52 @@ async function executeTask(account, task, options) {
   }
 }
 
+function intOrNull(value) {
+  const text = toText(value).trim();
+  if (!/^-?\d+$/.test(text)) return null;
+  const n = Number(text);
+  return n >= 0 ? n : null;
+}
+
+function experienceDelta(before, after) {
+  const bExp = intOrNull(before.exp), aExp = intOrNull(after.exp);
+  const bLevel = intOrNull(before.level), aLevel = intOrNull(after.level);
+  const bMax = intOrNull(before.maxExp);
+  if (bExp == null || aExp == null || bLevel == null || aLevel == null) return null;
+  let delta = aExp - bExp;
+  if (aLevel === bLevel + 1 && bMax != null && bExp <= bMax) delta += bMax;
+  else if (aLevel !== bLevel) return null;
+  return delta >= 0 ? delta : null;
+}
+
+async function verifySignReward(account, before, signResult) {
+  const state = (signResult && signResult.state) || {};
+  const expectedExp = intOrNull(state.exp);
+  const expectedCoin = intOrNull(state.coin);
+  let snapshot = await fetchSnapshot(account);
+  if (expectedExp == null && expectedCoin == null) {
+    return { snapshot, credited: null, expectedExp, expectedCoin,
+      expDelta: experienceDelta(before, snapshot),
+      coinDelta: (intOrNull(snapshot.coin) || 0) - (intOrNull(before.coin) || 0) };
+  }
+  const deadline = Date.now() + 30000;
+  for (;;) {
+    const expDelta = experienceDelta(before, snapshot);
+    const coinDelta = (intOrNull(snapshot.coin) || 0) - (intOrNull(before.coin) || 0);
+    const expOk = expectedExp == null || expDelta == null || expDelta >= expectedExp;
+    const coinOk = expectedCoin == null || coinDelta >= expectedCoin;
+    if (expOk && coinOk) return { snapshot, credited: true, expectedExp, expectedCoin, expDelta, coinDelta };
+    if (Date.now() >= deadline) return { snapshot, credited: false, expectedExp, expectedCoin, expDelta, coinDelta };
+    await sleep(2000);
+    snapshot = await fetchSnapshot(account);
+  }
+}
+
 async function runAccount(account, index, options, lines) {
   options = Object.assign({ deadline: Date.now() + RUN_BUDGET_MS }, options || {});
   account.webCookie = buildWebCookie(account.cookie, account.heyboxId);
   let snapshot = await fetchSnapshot(account);
+  const beforeSign = snapshot;
   const nickname = toText(snapshot.nickname);
   const coinBefore = Number(snapshot.coin) || 0;
   lines.push(
@@ -2024,7 +2101,13 @@ async function runAccount(account, index, options, lines) {
     signResult = { ok: false, message: String(error.message || error) };
   }
 
-  snapshot = await fetchSnapshot(account);
+  let rewardCheck = null;
+  if (signOk && signResult && !signResult.already) {
+    rewardCheck = await verifySignReward(account, beforeSign, signResult);
+    snapshot = rewardCheck.snapshot;
+  } else {
+    snapshot = await fetchSnapshot(account);
+  }
   const coinAfterSign = Number(snapshot.coin) || 0;
   const signGain = coinAfterSign - coinBefore;
   let signMessage = toText(signResult && signResult.message);
@@ -2039,8 +2122,23 @@ async function runAccount(account, index, options, lines) {
       signMessage = "签到收益已到账（H币 +" + signGain + "）";
     }
   }
-  lines.push((signOk ? "✅ " : "❌ ") + "签到：" + (signMessage || "状态未确认"));
+  const signRisk = !!(rewardCheck && rewardCheck.credited === false);
+  lines.push((signRisk ? "⚠️ " : signOk ? "✅ " : "❌ ") + "签到：" + (signMessage || "状态未确认"));
   const signLineIndex = lines.length - 1;
+  if (rewardCheck) {
+    const fmt = (v) => (v == null ? "无法确认" : "+" + v);
+    lines.push(
+      "🧾 奖励核验：经验 " + fmt(rewardCheck.expDelta) +
+      "（应得 " + (rewardCheck.expectedExp == null ? "?" : "+" + rewardCheck.expectedExp) + "）" +
+      "｜H币 " + fmt(rewardCheck.coinDelta) +
+      "（应得 " + (rewardCheck.expectedCoin == null ? "?" : "+" + rewardCheck.expectedCoin) + "）"
+    );
+    if (signRisk) {
+      lines.push("⚠️ 签到状态成功但奖励30秒未到账，疑似账号被小黑盒风控，不重复提交，请稍后手动签到或换网络复核");
+    } else if (rewardCheck.credited === true) {
+      lines.push("✅ 奖励已到账");
+    }
+  }
   if (signGain !== 0) {
     lines.push("💰 H币：" + coinBefore + " → " + coinAfterSign);
   }
@@ -2116,7 +2214,7 @@ async function runAccount(account, index, options, lines) {
   if (waiting.length) {
     lines.push("❌仍待完成：" + waiting.map((task) => task.title).join("、"));
   }
-  return { signOk, tasksOk: waiting.length === 0, nickname };
+  return { signOk, signRisk, tasksOk: waiting.length === 0 && !signRisk, nickname };
 }
 
 async function runAutomation() {
@@ -2135,6 +2233,7 @@ async function runAutomation() {
   const deadline = Date.now() + RUN_BUDGET_MS;
   const nicknames = [];
   let signOkCount = 0;
+  let signRiskCount = 0;
   let taskOkCount = 0;
   let skipped = 0;
   for (let i = 0; i < accounts.length; i += 1) {
@@ -2152,6 +2251,7 @@ async function runAutomation() {
       );
       nicknames.push(result.nickname || "账号" + (i + 1) + "（" + maskId(accounts[i].heyboxId) + "）");
       if (result.signOk) signOkCount += 1;
+      if (result.signRisk) signRiskCount += 1;
       if (result.tasksOk) taskOkCount += 1;
     } catch (error) {
       const detail = String(error.message || error);
@@ -2173,7 +2273,9 @@ async function runAutomation() {
     .join("\n");
   const nicknameLines = nicknames.map((name) => "用户昵称：" + name).join("\n");
   const details = nicknameLines + (body ? "\n" + body : "");
-  const subtitle = allDone
+  const subtitle = signRiskCount
+    ? "疑似风控，奖励未到账"
+    : allDone
     ? "今天已完成签到"
     : skipped
       ? "时间预算不足"
