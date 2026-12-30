@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.7
+// @version      11.0.8
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -792,8 +792,103 @@
         if (index >= 0)
             gmSet('accountIndex', index);
     }
-    function validateAccountSwitch() {
+    function todayKey() {
+        const now = new Date();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        return `${now.getFullYear()}-${month}-${day}`;
+    }
+    function getCompletedAccounts() {
+        const record = gmGet('completedAccounts', null);
+        if (!record || record.date !== todayKey() || !Array.isArray(record.names)) {
+            if (record)
+                gmSet('completedAccounts', { date: todayKey(), names: [] });
+            return [];
+        }
+        return record.names.filter(name => typeof name === 'string' && name);
+    }
+    function markAccountCompleted(username) {
+        if (!username)
+            return;
+        const names = getCompletedAccounts();
+        if (!names.includes(username)) {
+            names.push(username);
+            gmSet('completedAccounts', { date: todayKey(), names });
+        }
+    }
+    function isAccountCompleted(username) {
+        return Boolean(username) && getCompletedAccounts().includes(username);
+    }
+    function allNamedAccountsCompleted(settings = getSettings()) {
+        const names = getAccountNames(settings);
+        if (!names.length)
+            return false;
+        const completed = getCompletedAccounts();
+        return names.every(name => completed.includes(name));
+    }
+    async function validateAccountSwitch() {
         const accountSwitch = ssGet('accountSwitch', null);
+        if (isMultiAccountMode() && isMultiRunActive() && currentUsername &&
+            isAccountCompleted(currentUsername)) {
+            const savedTasks = accountSsGet('tasks', null);
+            const runningCurrent = savedTasks && savedTasks.username === currentUsername &&
+                savedTasks.remainingTopics > 0;
+            if (!runningCurrent) {
+                if (allNamedAccountsCompleted()) {
+                    ssSet('accountSwitch', null);
+                    ssSet('wrongLoginCount', 0);
+                    gmSet('accountIndex', 0);
+                    stopScriptFlags();
+                    showStatusFlash('🎉 名单账号今日已全部执行，脚本已停止', 8000);
+                    return false;
+                }
+                const wrongCount = Number(ssGet('wrongLoginCount', 0) || 0) + 1;
+                ssSet('wrongLoginCount', wrongCount);
+                if (wrongCount > 5) {
+                    ssSet('accountSwitch', null);
+                    ssSet('wrongLoginCount', 0);
+                    stopScriptFlags();
+                    showStatusFlash('❌ 连续登错已执行账号超过 5 次，脚本已停止，请手动确认账号后重新启动', 10000);
+                    return false;
+                }
+                const names = getAccountNames();
+                const nextIndex = names.findIndex(name => !isAccountCompleted(name));
+                const targetIndex = nextIndex >= 0 ? nextIndex : getCurrentAcctIdx();
+                gmSet('accountIndex', targetIndex);
+                ssSet('accountSwitch', {
+                    from: accountSwitch ? Number(accountSwitch.from) : targetIndex,
+                    to: targetIndex,
+                    startedAt: Date.now(),
+                });
+                ssSet('passkeyLastClickAt', 0);
+                bumpBrowseRunId();
+                ssSet('autoRunning', false);
+                stopNavigationGuard();
+                showStatusFlash(`⚠️ 该账号今日已执行，请选择下一个账号（第 ${wrongCount} 次）`, 6000);
+                await sleep(1200);
+                if (!isMultiRunActive())
+                    return false;
+                let loggedOut = await logout();
+                if (!loggedOut && (currentUsername || document.querySelector('#toggle-current-user'))) {
+                    await sleep(800);
+                    loggedOut = await logout();
+                }
+                if (!isMultiRunActive())
+                    return false;
+                if (!loggedOut && (currentUsername || document.querySelector('#toggle-current-user'))) {
+                    ssSet('accountSwitch', null);
+                    stopScriptFlags();
+                    showStatusFlash('❌ 退出已执行账号失败，脚本已停止，请手动退出后重新启动', 10000);
+                    return false;
+                }
+                ssSet('passkeyLastClickAt', 0);
+                await sleep(800);
+                if (!isMultiRunActive())
+                    return false;
+                location.replace('https://linux.do/login');
+                return false;
+            }
+        }
         if (!accountSwitch)
             return true;
         const expected = getAccountNames()[Number(accountSwitch.to)];
@@ -804,13 +899,16 @@
             showStatusFlash(`❌ 登录账号 ${currentUsername} 与名单第 ${Number(accountSwitch.to) + 1} 个 ${expected} 不一致，脚本已停止`, 10000);
             return false;
         }
+        ssSet('wrongLoginCount', 0);
         return true;
     }
     function resetAccountProgress() {
         bumpBrowseRunId();
         gmSet('accountIndex', 0);
         gmSet('shouldRunMain', false);
+        gmSet('completedAccounts', { date: todayKey(), names: [] });
         ssSet('accountSwitch', null);
+        ssSet('wrongLoginCount', 0);
         ssSet('passkeyLastClickAt', 0);
         try {
             const keys = [];
@@ -2943,8 +3041,17 @@
                 showStatusFlash(`完成 ${done} 篇，用时 ${elapsed} 分钟`, 3500);
                 return;
             }
+            markAccountCompleted(owner);
+            ssSet('wrongLoginCount', 0);
             const accountIndex = getCurrentAcctIdx();
             const totalAccounts = getAccountTotal(settings);
+            if (allNamedAccountsCompleted(settings)) {
+                gmSet('accountIndex', 0);
+                ssSet('accountSwitch', null);
+                stopScriptFlags();
+                showStatusFlash(`🎉 名单账号今日已全部执行！最后账号读 ${done} 篇，赞 ${likes} 次，耗时 ${elapsed} 分钟`, 8000);
+                return;
+            }
             if (accountIndex + 1 >= totalAccounts) {
                 gmSet('accountIndex', 0);
                 ssSet('accountSwitch', null);
@@ -2999,7 +3106,7 @@
                 updateRunningStatus(null);
                 return;
             }
-            if (!validateAccountSwitch())
+            if (!await validateAccountSwitch())
                 return;
             await loadReadTopics();
             if (!isBrowseRunActive(runId)) {
