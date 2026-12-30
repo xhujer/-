@@ -167,42 +167,54 @@
       await handshake();
       const me = await api("GET", "/api/portal/me", "/me");
       const user = me.json && me.json.user ? me.json.user : {};
-      const name = maskName(user.nickname || user.username || user.email || "账号");
       const r = await api("POST", "/api/portal/signin", "/me/signin", JSON.stringify({ mode: "normal" }));
       const j = r.json || {}, code = String(j.code || "");
-      async function historyLines() {
-        const paths = ["/api/portal/me/points/ledger?page=1&size=30"];
-        for (const p of paths) {
-          try {
-            const h = await api("GET", p, "/me/points");
-            if (h.status !== 200 || !h.json) continue;
-            const d = h.json.data || h.json;
-            const arr = Array.isArray(d) ? d : (d.items || d.records || d.list || d.history || d.logs || h.json.items || h.json.records);
-            if (!Array.isArray(arr) || !arr.length) continue;
-            return arr.slice(0, 3).map(it => {
-              const amt = it.amount !== undefined ? it.amount : (it.change !== undefined ? it.change : (it.delta !== undefined ? it.delta : it.points));
-              const reason = it.reason || it.description || it.desc || it.title || it.type || "积分变动";
-              const when = String(it.created_at || it.time || it.date || "").slice(0, 10);
-              const bal = it.balance_after !== undefined ? it.balance_after : (it.new_balance !== undefined ? it.new_balance : it.balance);
-              return [when, reason, amt !== undefined ? ((Number(amt) > 0 ? "+" : "") + amt) : "", bal !== undefined ? "余额 " + bal : ""].filter(Boolean).join(" ");
-            });
-          } catch (_) {}
-        }
-        return [];
+      const pad = n => String(n).padStart(2, "0");
+      function fmtTime(s) {
+        const d = new Date(s);
+        if (isNaN(d)) return String(s || "").replace("T", " ").slice(0, 19);
+        return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
       }
-      const streak = j.streak_after !== undefined ? j.streak_after : (j.consecutive_signin !== undefined ? j.consecutive_signin : (user.consecutive_signin !== undefined ? user.consecutive_signin : user.streak));
+      function desc(it) {
+        if (it.note) return it.note;
+        const map = { signin: "签到成功", signin_lucky: "运气签到" };
+        return it.description || it.desc || it.title || map[it.reason] || it.reason || it.type || "积分变动";
+      }
+      function amtText(it) {
+        const amt = it.delta !== undefined ? it.delta : (it.amount !== undefined ? it.amount : (it.change !== undefined ? it.change : it.points));
+        return amt === undefined ? "" : ((Number(amt) > 0 ? "+" : "") + amt + " 积分");
+      }
+      async function history() {
+        try {
+          const h = await api("GET", "/api/portal/me/points/ledger?page=1&size=30", "/me/points");
+          if (h.status !== 200 || !h.json) return [];
+          const d = h.json.data || h.json;
+          const arr = Array.isArray(d) ? d : (d.items || d.records || d.list || h.json.items || h.json.records);
+          return Array.isArray(arr) ? arr.slice(0, 3) : [];
+        } catch (_) { return []; }
+      }
+      const streak = j.streak_after !== undefined ? j.streak_after : (j.consecutive_signin !== undefined ? j.consecutive_signin : user.consecutive_signin);
+      async function report(statusText) {
+        const items = await history();
+        const lines = ["📌 签到结果", "🎁 " + statusText,
+          "签到模式：" + (j.mode === "lucky" ? "运气签到" : "普通签到"),
+          "用户昵称：" + (user.nickname || user.username || "账号")];
+        if (user.id !== undefined) lines.push("用户ID：" + user.id);
+        const points = j.new_balance !== undefined ? j.new_balance : user.points;
+        if (points !== undefined) lines.push("当前积分：" + points);
+        if (streak !== undefined) lines.push("连签天数：" + streak + " 天");
+        if (items.length) {
+          const it = items[0];
+          lines.push("", "最新变动：" + fmtTime(it.created_at || it.time || it.date),
+            "变动数值：" + amtText(it), "内容描述：" + desc(it), "", "📝 积分日志：");
+          items.forEach(x => lines.push("- " + fmtTime(x.created_at || x.time || x.date) + "：" + amtText(x) + " " + desc(x)));
+        }
+        notify("Dian115签到", statusText, lines.join("\n"));
+      }
       if (code === "already_signed") {
-        const lines = [name + (user.points !== undefined ? " 积分 " + user.points : "") + (streak !== undefined ? " 连签 " + streak + " 天" : "")];
-        (await historyLines()).forEach(l => lines.push(l));
-        notify("Dian115签到", "今日已签到", lines.join("\n"));
+        await report("今天已经签到");
       } else if (r.status === 200 && (code === "ok" || code === "0" || code === "")) {
-        const parts = [name];
-        if (j.award !== undefined) parts.push("+" + j.award + " 积分");
-        if (j.new_balance !== undefined) parts.push("余额 " + j.new_balance);
-        if (streak !== undefined) parts.push("连签 " + streak + " 天");
-        const lines = [parts.join(" ")];
-        (await historyLines()).forEach(l => lines.push(l));
-        notify("Dian115签到", j.message || "签到成功", lines.join("\n"));
+        await report("签到成功");
       } else if (r.status === 401 || ["unauthorized","auth_required","invalid_token","token_revoked","no_token"].includes(code)) {
         $persistentStore.write("", STORE.notified);
         notify("Dian115签到", "登录失效", "重新打开 m.dian115.com 登录");
