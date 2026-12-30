@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.17
+// @version      11.0.18
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -525,9 +525,11 @@
         }
 
 
+
         .tm-pager-tabs {
             --pager-index: 0;
             --pager-stretch: 1;
+            --pager-lift: 0;
             position: absolute;
             left: 50%;
             bottom: 76px;
@@ -535,15 +537,28 @@
             z-index: 3;
             display: flex;
             width: min(334px, 86%);
-            height: 64px;
+            height: 62px;
             padding: 4px;
             box-sizing: border-box;
-            background: linear-gradient(160deg, rgba(58,58,68,.66), rgba(22,22,28,.60) 55%, rgba(38,38,48,.64));
-            -webkit-backdrop-filter: blur(22px) saturate(190%) brightness(1.10);
-            backdrop-filter: blur(22px) saturate(190%) brightness(1.10);
-            border: 1px solid transparent;
+            background: linear-gradient(160deg, rgba(255,255,255,.80), rgba(255,255,255,.58) 55%, rgba(245,248,255,.70));
+            -webkit-backdrop-filter: blur(20px) saturate(180%) brightness(1.04);
+            backdrop-filter: blur(20px) saturate(180%) brightness(1.04);
+            border: 1px solid rgba(0,0,0,.08);
             border-radius: 999px;
-            box-shadow: 0 18px 44px rgba(10,10,18,.34), 0 4px 14px rgba(10,10,18,.22), inset 0 1px 0 rgba(255,255,255,.55), inset 0 -1px 0 rgba(255,255,255,.18), inset 1px 0 0 rgba(255,255,255,.22), inset -1px 0 0 rgba(255,255,255,.22);
+            box-shadow: 0 12px 32px rgba(20,20,28,.14), 0 2px 8px rgba(20,20,28,.08), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.50), inset 1px 0 0 rgba(255,255,255,.60), inset -1px 0 0 rgba(255,255,255,.60);
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            cursor: grab;
+        }
+
+        .dark-mode .tm-pager-tabs {
+            background: linear-gradient(160deg, rgba(56,56,64,.74), rgba(36,36,42,.66) 55%, rgba(44,46,56,.70));
+            -webkit-backdrop-filter: blur(20px) saturate(160%) brightness(1.10);
+            backdrop-filter: blur(20px) saturate(160%) brightness(1.10);
+            border-color: rgba(255,255,255,.14);
+            box-shadow: 0 14px 36px rgba(0,0,0,.45), 0 3px 10px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(255,255,255,.10), inset 1px 0 0 rgba(255,255,255,.14), inset -1px 0 0 rgba(255,255,255,.14);
         }
 
         .tm-pager-tabs::before {
@@ -552,7 +567,7 @@
             inset: 0;
             border-radius: inherit;
             padding: 1px;
-            background: linear-gradient(145deg, rgba(255,255,255,.85), rgba(255,255,255,.20) 32%, rgba(255,255,255,.08) 58%, rgba(255,255,255,.50));
+            background: linear-gradient(145deg, rgba(255,255,255,.95), rgba(255,255,255,.25) 32%, rgba(255,255,255,.10) 58%, rgba(255,255,255,.60));
             -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
             -webkit-mask-composite: xor;
             mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -560,27 +575,78 @@
             pointer-events: none;
         }
 
+        .dark-mode .tm-pager-tabs::before {
+            background: linear-gradient(145deg, rgba(255,255,255,.42), rgba(255,255,255,.10) 32%, rgba(255,255,255,.04) 58%, rgba(255,255,255,.28));
+        }
+
         .tm-pager-thumb {
             position: absolute;
-            top: -8px;
-            left: -1px;
+            top: 4px;
+            left: 4px;
             z-index: 1;
-            width: calc((100% - 8px) / 3 + 10px);
-            height: calc(100% + 16px);
+            width: calc((100% - 8px) / 3);
+            height: calc(100% - 8px);
             border-radius: 999px;
-            background: linear-gradient(155deg, rgba(255,255,255,.30), rgba(255,255,255,.10) 45%, rgba(255,255,255,.18));
-            -webkit-backdrop-filter: blur(2px) saturate(170%) brightness(1.18);
-            backdrop-filter: blur(2px) saturate(170%) brightness(1.18);
-            border: 1px solid rgba(255,255,255,.60);
-            box-shadow: 0 10px 28px rgba(8,8,16,.30), inset 0 1.5px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.40), inset 1px 0 0 rgba(255,255,255,.45), inset -1px 0 0 rgba(255,255,255,.45), inset 0 0 18px rgba(255,255,255,.14);
-            transform: translateX(calc(var(--pager-index) * (100% - 10px))) scaleX(var(--pager-stretch));
+            background: rgba(0,0,0,.06);
+            border: 1px solid transparent;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.35);
+            transform: translateX(calc(var(--pager-index) * 100%)) scaleX(calc(var(--pager-stretch) * (1 + var(--pager-lift) * .07))) scaleY(calc(1 + var(--pager-lift) * .48));
             transform-origin: center;
-            transition: transform .48s cubic-bezier(.28,1.45,.36,1);
+            transition: transform .5s cubic-bezier(.28,1.45,.36,1), background .3s ease, box-shadow .3s ease, border-color .3s ease;
             pointer-events: none;
         }
 
+        .dark-mode .tm-pager-thumb {
+            background: rgba(255,255,255,.14);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.12);
+        }
+
+        .tm-pager-thumb::before,
+        .tm-pager-thumb::after {
+            content: "";
+            position: absolute;
+            top: 8%;
+            bottom: 8%;
+            width: 12px;
+            border-radius: 999px;
+            opacity: 0;
+            filter: blur(1px);
+            transition: opacity .25s ease;
+            pointer-events: none;
+        }
+
+        .tm-pager-thumb::before {
+            left: 1px;
+            background: linear-gradient(90deg, rgba(0,190,255,.55), transparent);
+        }
+
+        .tm-pager-thumb::after {
+            right: 1px;
+            background: linear-gradient(270deg, rgba(255,60,140,.45), transparent);
+        }
+
         .tm-pager-tabs.tm-pager-live .tm-pager-thumb {
-            transition: none;
+            background: linear-gradient(155deg, rgba(255,255,255,.44), rgba(255,255,255,.12) 45%, rgba(255,255,255,.26));
+            -webkit-backdrop-filter: blur(1.5px) saturate(190%) brightness(1.14) contrast(1.03);
+            backdrop-filter: blur(1.5px) saturate(190%) brightness(1.14) contrast(1.03);
+            border-color: rgba(255,255,255,.85);
+            box-shadow: 0 16px 38px rgba(20,20,28,.26), 0 0 0 1px rgba(0,0,0,.10), inset 0 1.5px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,.65), inset 1px 0 0 rgba(255,255,255,.70), inset -1px 0 0 rgba(255,255,255,.70), inset 0 0 22px rgba(255,255,255,.35);
+            transition: transform .34s cubic-bezier(.28,1.45,.36,1), background .25s ease, box-shadow .25s ease, border-color .25s ease;
+        }
+
+        .dark-mode .tm-pager-tabs.tm-pager-live .tm-pager-thumb {
+            background: linear-gradient(155deg, rgba(255,255,255,.30), rgba(255,255,255,.08) 45%, rgba(255,255,255,.18));
+            border-color: rgba(255,255,255,.55);
+            box-shadow: 0 14px 34px rgba(0,0,0,.45), inset 0 1.5px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(255,255,255,.30), inset 1px 0 0 rgba(255,255,255,.40), inset -1px 0 0 rgba(255,255,255,.40), inset 0 0 22px rgba(255,255,255,.16);
+        }
+
+        .tm-pager-tabs.tm-pager-live .tm-pager-thumb::before,
+        .tm-pager-tabs.tm-pager-live .tm-pager-thumb::after {
+            opacity: 1;
+        }
+
+        .tm-pager-tabs.tm-pager-tracking .tm-pager-thumb {
+            transition: background .25s ease, box-shadow .25s ease, border-color .25s ease;
         }
 
         .tm-pager-tab {
@@ -594,7 +660,7 @@
             gap: 2px;
             border: 0;
             background: transparent;
-            color: rgba(255,255,255,.78);
+            color: #111114;
             font-size: 11px;
             font-weight: 600;
             padding: 4px 0;
@@ -602,6 +668,10 @@
             cursor: pointer;
             white-space: nowrap;
             transition: color .25s ease, transform .38s cubic-bezier(.28,1.45,.36,1);
+        }
+
+        .dark-mode .tm-pager-tab {
+            color: #f5f5f7;
         }
 
         .tm-pager-tab svg {
@@ -612,11 +682,16 @@
             stroke-width: 1.8;
             stroke-linecap: round;
             stroke-linejoin: round;
+            transition: fill .2s ease;
         }
 
         .tm-pager-tab.active {
-            color: #0a84ff;
-            transform: scale(1.10);
+            color: #007aff;
+        }
+
+        .tm-pager-tab.active svg {
+            fill: currentColor;
+            stroke-width: 1.1;
         }
 
         .tm-pager-viewport {
@@ -1934,8 +2009,8 @@
 
                     <div class="tm-pager-tabs" id="tm-pager-tabs">
                         <span class="tm-pager-thumb"></span>
-                        <button type="button" class="tm-pager-tab active" data-page="0"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>阅读</span></button>
-                        <button type="button" class="tm-pager-tab" data-page="1"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/><circle cx="17.5" cy="9" r="2.8"/><path d="M16.5 15.2c2.4.3 4.2 1.9 4.9 4.3"/></svg><span>多账号</span></button>
+                        <button type="button" class="tm-pager-tab active" data-page="0"><svg viewBox="0 0 24 24"><path d="M12 5.5C10 4 7.2 3.4 4 3.4v15.2c3.2 0 6 .6 8 2.1 2-1.5 4.8-2.1 8-2.1V3.4c-3.2 0-6 .6-8 2.1z"/><path d="M12 5.5v15.2"/></svg><span>阅读</span></button>
+                        <button type="button" class="tm-pager-tab" data-page="1"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6"/><path d="M2.8 20.2c.7-3.4 3.1-5.2 6.2-5.2s5.5 1.8 6.2 5.2z"/><circle cx="17.6" cy="9" r="2.9"/><path d="M16.9 15.1c2.3.3 4 1.9 4.6 4.4l-3.2.4c-.3-1.9-1-3.5-2.2-4.6z"/></svg><span>多账号</span></button>
                         <button type="button" class="tm-pager-tab" data-page="2"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span>休息</span></button>
                     </div>
 
@@ -1952,34 +2027,101 @@
         let pagerActiveIndex = 0;
         let pagerScrollFrame = 0;
         let pagerSettleTimer = 0;
+        let pagerLensTimer = 0;
+        let pagerDragging = false;
+        let pagerDragMoved = false;
+        let pagerDragStartX = 0;
+        let pagerDragStartProgress = 0;
+        let pagerSuppressClick = false;
         const setPagerActive = index => {
             pagerActiveIndex = Math.max(0, Math.min(2, index));
             pagerTabs.forEach((tab, tabIndex) => tab.classList.toggle('active', tabIndex === pagerActiveIndex));
         };
+        const updatePagerVisual = (progress, lift) => {
+            const clamped = Math.max(0, Math.min(2, progress));
+            const fraction = clamped - Math.floor(clamped);
+            pagerTabsBar.style.setProperty('--pager-index', clamped);
+            pagerTabsBar.style.setProperty('--pager-stretch', 1 + Math.sin(fraction * Math.PI) * 0.10);
+            pagerTabsBar.style.setProperty('--pager-lift', lift);
+            pagerTabs.forEach((tab, tabIndex) => {
+                const zoom = 1 + Math.max(0, 1 - Math.abs(clamped - tabIndex)) * 0.20 * lift;
+                tab.style.transform = zoom > 1.01 ? `scale(${zoom.toFixed(3)})` : '';
+            });
+            setPagerActive(Math.round(clamped));
+        };
+        const settlePagerLens = () => {
+            clearTimeout(pagerSettleTimer);
+            pagerSettleTimer = setTimeout(() => {
+                pagerTabsBar.classList.remove('tm-pager-tracking');
+                updatePagerVisual(pagerActiveIndex, 0);
+                clearTimeout(pagerLensTimer);
+                pagerLensTimer = setTimeout(() => pagerTabsBar.classList.remove('tm-pager-live'), 320);
+            }, 140);
+        };
         const goToPagerPage = index => {
             setPagerActive(index);
+            pagerTabsBar.classList.add('tm-pager-live');
+            clearTimeout(pagerLensTimer);
             pagerViewport.scrollTo({ left: pagerActiveIndex * pagerViewport.clientWidth, behavior: 'smooth' });
+            settlePagerLens();
         };
-        pagerTabs.forEach(tab => tab.addEventListener('click', () => goToPagerPage(Number(tab.dataset.page))));
+        pagerTabs.forEach(tab => tab.addEventListener('click', () => {
+            if (pagerSuppressClick) {
+                pagerSuppressClick = false;
+                return;
+            }
+            goToPagerPage(Number(tab.dataset.page));
+        }));
+        pagerTabsBar.addEventListener('pointerdown', event => {
+            pagerDragging = true;
+            pagerDragMoved = false;
+            pagerDragStartX = event.clientX;
+            pagerDragStartProgress = pagerActiveIndex;
+            clearTimeout(pagerSettleTimer);
+            clearTimeout(pagerLensTimer);
+            pagerTabsBar.classList.add('tm-pager-live');
+            pagerTabsBar.setPointerCapture?.(event.pointerId);
+            const rect = pagerTabsBar.getBoundingClientRect();
+            const pressProgress = Math.max(0, Math.min(2, (event.clientX - rect.left) / (rect.width / 3) - 0.5));
+            pagerDragStartProgress = pressProgress;
+            updatePagerVisual(pressProgress, 1);
+        });
+        pagerTabsBar.addEventListener('pointermove', event => {
+            if (!pagerDragging)
+                return;
+            const tabWidth = pagerTabsBar.clientWidth / 3;
+            if (tabWidth <= 0)
+                return;
+            if (Math.abs(event.clientX - pagerDragStartX) > 4)
+                pagerDragMoved = true;
+            const progress = Math.max(0, Math.min(2, pagerDragStartProgress + (event.clientX - pagerDragStartX) / tabWidth));
+            pagerTabsBar.classList.add('tm-pager-tracking');
+            updatePagerVisual(progress, 1);
+            if (pagerViewport.clientWidth > 0)
+                pagerViewport.scrollLeft = progress * pagerViewport.clientWidth;
+        });
+        const endPagerDrag = event => {
+            if (!pagerDragging)
+                return;
+            pagerDragging = false;
+            pagerSuppressClick = true;
+            setTimeout(() => { pagerSuppressClick = false; }, 350);
+            goToPagerPage(pagerActiveIndex);
+        };
+        pagerTabsBar.addEventListener('pointerup', endPagerDrag);
+        pagerTabsBar.addEventListener('pointercancel', endPagerDrag);
         pagerViewport.addEventListener('scroll', () => {
-            if (pagerScrollFrame)
+            if (pagerDragging || pagerScrollFrame)
                 return;
             pagerScrollFrame = requestAnimationFrame(() => {
                 pagerScrollFrame = 0;
                 if (pagerViewport.clientWidth <= 0)
                     return;
                 const progress = Math.max(0, Math.min(2, pagerViewport.scrollLeft / pagerViewport.clientWidth));
-                const fraction = progress - Math.floor(progress);
-                pagerTabsBar.classList.add('tm-pager-live');
-                pagerTabsBar.style.setProperty('--pager-index', progress);
-                pagerTabsBar.style.setProperty('--pager-stretch', 1 + Math.sin(fraction * Math.PI) * 0.16);
-                setPagerActive(Math.round(progress));
-                clearTimeout(pagerSettleTimer);
-                pagerSettleTimer = setTimeout(() => {
-                    pagerTabsBar.classList.remove('tm-pager-live');
-                    pagerTabsBar.style.setProperty('--pager-index', pagerActiveIndex);
-                    pagerTabsBar.style.setProperty('--pager-stretch', 1);
-                }, 140);
+                clearTimeout(pagerLensTimer);
+                pagerTabsBar.classList.add('tm-pager-live', 'tm-pager-tracking');
+                updatePagerVisual(progress, 1);
+                settlePagerLens();
             });
         }, { passive: true });
         document.getElementById('tm-save-config').addEventListener('click', saveConfig);
