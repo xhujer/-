@@ -120,7 +120,7 @@
       "Accept-Language": "zh-CN,zh;q=0.9", "Referer": BASE + ref,
       "X-Requested-With": "XMLHttpRequest", "Cookie": cookieStr(jar),
     });
-    let proof = "", offsetMs = 0;
+    let proof = "", offsetMs = 0, sessionId = "";
     async function handshake() {
       const ch = await req("GET", "/api/portal/auth/browser-challenge", baseHeaders("/me/signin"));
       setCookies(ch.headers, jar);
@@ -132,6 +132,7 @@
         JSON.stringify({ public_jwk: { kty: "EC", crv: "P-256", x: b64url(bigTo32(pub.x)), y: b64url(bigTo32(pub.y)) } }));
       setCookies(sess.headers, jar);
       if (sess.json && sess.json.server_time_ms) offsetMs = Number(sess.json.server_time_ms) - Date.now();
+      if (sess.json && sess.json.session_id) sessionId = String(sess.json.session_id);
       if (sess.status !== 200) throw new Error("浏览器会话失败 HTTP " + sess.status);
     }
     function signed(method, path, ref) {
@@ -139,6 +140,8 @@
       const canonical = "portal-browser-request/v1\n" + method + "\n" + path + "\n" + ts + "\n" + nonce;
       const h = baseHeaders(ref);
       h["x-portal-browser-proof"] = proof;
+      h["x-portal-browser-version"] = "2";
+      if (sessionId) h["x-portal-browser-session"] = sessionId;
       h["x-portal-browser-ts"] = ts; h["x-portal-browser-nonce"] = nonce;
       h["x-portal-browser-sig"] = b64url(ecSign(priv, utf8(canonical)));
       return h;
@@ -167,7 +170,7 @@
       const r = await api("POST", "/api/portal/signin", "/me/signin", JSON.stringify({ mode: "normal" }));
       const j = r.json || {}, code = String(j.code || "");
       async function historyLines() {
-        const paths = ["/api/portal/me/points/ledger"];
+        const paths = ["/api/portal/me/points/ledger?page=1&size=30"];
         for (const p of paths) {
           try {
             const h = await api("GET", p, "/me/points");
