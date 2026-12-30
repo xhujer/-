@@ -4237,7 +4237,7 @@ function ttAbsorbCookies(u, S, res) {
       if (idx > 0) {
         var name = first.slice(0, idx).trim();
         var value = first.slice(idx + 1).trim();
-        if (value) S.jar[name] = value; else delete S.jar[name];
+        if (value) { S.jar[name] = value; (S.absorbed = S.absorbed || {})[name] = 1; } else delete S.jar[name];
       }
     });
   });
@@ -4577,7 +4577,13 @@ function ttXcHeaders(u, S, auth, ecs) {
     "x-requested-with": "com.sinovatech.unicom.ui"
   };
   if (auth && S.token) headers["authorization"] = S.token;
-  var cookie = ttCookieHeader(S, ecs && S.ecsToken ? { ecs_token: S.ecsToken } : null);
+  var cookie;
+  if (ecs) {
+    var parts = [];
+    if (S.ecsToken) parts.push("ecs_token=" + S.ecsToken);
+    for (var cn in (S.absorbed || {})) if (cn !== "ecs_token" && S.jar[cn]) parts.push(cn + "=" + S.jar[cn]);
+    cookie = parts.join("; ");
+  } else cookie = ttCookieHeader(S);
   if (cookie) headers["Cookie"] = cookie;
   return headers;
 }
@@ -4593,6 +4599,7 @@ async function ttXcPost(u, S, path, payload, opts) {
   if (data.channel === undefined) data.channel = S.cfg.channel;
   var res = await ttReq(u, S, "POST", S.cfg.baseUrl + path,
     ttXcHeaders(u, S, auth, opts.ecs), data);
+  S.lastStatus = res && res.status;
   if (!res || !res.status) return {};
   var result = ttJson(res);
   [result, result.data].forEach(function (value) {
@@ -4695,6 +4702,8 @@ async function ttXcLogin(u, S, updateNick) {
     return false;
   }
   var user = data.data || {};
+  if (!user.userId && user.userInfo) user = user.userInfo;
+  if (!user.userId && user.user) user = user.user;
   S.userId = user.userId || "";
   S.token = user.token || user.accessToken || "";
   S.chargeLevel = user.chargeLevel || {};
@@ -4703,7 +4712,9 @@ async function ttXcLogin(u, S, updateNick) {
   S.newbieList = user.newbieList;
   S.nickName = user.nickName || "";
   if (!S.userId || !S.token) {
-    u.log("通通乡村: 登录响应缺少 userId/token");
+    u.log("通通乡村: 登录响应缺少 userId/token 状态码" + (S.lastStatus || "") +
+      " 字段[" + Object.keys(data).join(",") + "] data字段[" +
+      (data.data && typeof data.data === "object" ? Object.keys(data.data).join(",") : typeof data.data) + "]");
     return false;
   }
   ttLog(u, "通通乡村: 登录成功，碳能量" + (S.chargeLevel.carbonNum || 0) +
