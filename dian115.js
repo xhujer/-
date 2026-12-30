@@ -136,11 +136,9 @@
     }
     function signed(method, path, ref) {
       const ts = String(Date.now() + offsetMs), nonce = b64url(randBytes(24));
-      const canonical = "portal-browser-request/v1\n" + method + "\n" + path.split("?")[0] + "\n" + ts + "\n" + nonce;
+      const canonical = "portal-browser-request/v1\n" + method + "\n" + path + "\n" + ts + "\n" + nonce;
       const h = baseHeaders(ref);
       h["x-portal-browser-proof"] = proof;
-      h["x-portal-browser-version"] = "2";
-      if (jar["__Host-portal_browser"]) h["x-portal-browser-session"] = jar["__Host-portal_browser"];
       h["x-portal-browser-ts"] = ts; h["x-portal-browser-nonce"] = nonce;
       h["x-portal-browser-sig"] = b64url(ecSign(priv, utf8(canonical)));
       return h;
@@ -169,7 +167,7 @@
       const r = await api("POST", "/api/portal/signin", "/me/signin", JSON.stringify({ mode: "normal" }));
       const j = r.json || {}, code = String(j.code || "");
       async function historyLines() {
-        const paths = ["/api/portal/me/points/ledger?page=1&size=3"];
+        const paths = ["/api/portal/me/points/ledger?page=1&size=30"];
         for (const p of paths) {
           try {
             const h = await api("GET", p, "/me");
