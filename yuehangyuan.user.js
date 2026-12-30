@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.3
+// @version      11.0.4
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -300,9 +300,9 @@
         #tm-config {
             --lg-text: #1d1d1f;
             --lg-sub: rgba(60,60,67,.72);
-            --lg-panel: linear-gradient(150deg, rgba(255,255,255,.58), rgba(255,255,255,.30) 55%, rgba(240,246,255,.38));
-            --lg-panel-border: rgba(255,255,255,.65);
-            --lg-section: rgba(255,255,255,.34);
+            --lg-panel: rgba(255,255,255,.6);
+            --lg-panel-border: rgba(0,0,0,.08);
+            --lg-section: rgba(255,255,255,.35);
             --lg-section-border: rgba(255,255,255,.5);
             --lg-item: rgba(255,255,255,.52);
             --lg-item-border: rgba(255,255,255,.62);
@@ -311,11 +311,11 @@
             --lg-highlight: rgba(255,255,255,.85);
             --lg-btn-secondary: rgba(255,255,255,.5);
             background: var(--lg-panel);
-            -webkit-backdrop-filter: blur(30px) saturate(180%);
-            backdrop-filter: blur(30px) saturate(180%);
-            border: 1px solid var(--lg-panel-border);
-            padding: 26px 22px;
-            border-radius: 32px;
+            -webkit-backdrop-filter: blur(10px) saturate(150%);
+            backdrop-filter: blur(10px) saturate(150%);
+            border: 0.3px solid var(--lg-panel-border);
+            padding: 22px 22px 14px;
+            border-radius: 38px;
             box-shadow: 0 30px 80px rgba(0,0,0,.28), 0 8px 28px rgba(0,0,0,.14), inset 0 1px 0 var(--lg-highlight), inset 0 -1px 0 rgba(255,255,255,.25), inset 1px 0 0 rgba(255,255,255,.3), inset -1px 0 0 rgba(255,255,255,.3);
             width: 430px;
             max-width: 92vw;
@@ -335,8 +335,8 @@
         .dark-mode #tm-config {
             --lg-text: #fff;
             --lg-sub: rgba(235,235,245,.68);
-            --lg-panel: linear-gradient(150deg, rgba(72,72,80,.52), rgba(32,32,38,.40) 55%, rgba(44,48,64,.44));
-            --lg-panel-border: rgba(255,255,255,.24);
+            --lg-panel: rgba(60,60,67,.7);
+            --lg-panel-border: rgba(255,255,255,.79);
             --lg-section: rgba(255,255,255,.07);
             --lg-section-border: rgba(255,255,255,.12);
             --lg-item: rgba(255,255,255,.10);
@@ -361,6 +361,8 @@
 
         .tm-settings-section {
             background: var(--lg-section);
+            -webkit-backdrop-filter: blur(3px) saturate(150%);
+            backdrop-filter: blur(3px) saturate(150%);
             border: 1px solid var(--lg-section-border);
             box-shadow: inset 0 1px 0 var(--lg-highlight), 0 4px 18px rgba(0,0,0,.05);
             padding: 14px;
@@ -429,8 +431,8 @@
             transform: none !important;
             flex: 0 0 auto;
             position: relative;
-            width: 51px;
-            height: 31px;
+            width: 48px;
+            height: 28px;
             margin: 0;
             border: none;
             border-radius: 999px;
@@ -446,17 +448,17 @@
             position: absolute;
             top: 2px;
             left: 2px;
-            width: 27px;
-            height: 27px;
+            width: 24px;
+            height: 24px;
             border-radius: 50%;
             background: linear-gradient(180deg, #fff, #f2f2f7);
             box-shadow: 0 3px 8px rgba(0,0,0,.25), 0 1px 2px rgba(0,0,0,.18), inset 0 1px 0 #fff;
-            transition: transform .28s cubic-bezier(.3,1.35,.4,1);
+            transition: transform .32s cubic-bezier(.34,1.56,.64,1);
         }
 
         .tm-setting-item input[type="checkbox"]:checked {
-            background: #34c759;
-            box-shadow: inset 0 1px 3px rgba(0,0,0,.12), inset 0 0 0 1px rgba(255,255,255,.3), 0 2px 10px rgba(52,199,89,.35);
+            background: #3291FF;
+            box-shadow: inset 0 1px 3px rgba(0,0,0,.12), inset 0 0 0 1px rgba(255,255,255,.3), 0 2px 10px rgba(50,145,255,.35);
         }
 
         .tm-setting-item input[type="checkbox"]:checked::after {
@@ -502,14 +504,15 @@
         .tm-btn-container {
             display: flex;
             gap: 12px;
-            margin-top: 16px;
+            margin: 14px -8px 0;
         }
 
         .tm-btn {
             flex: 1;
-            padding: 12px;
+            height: 48px;
+            padding: 0 12px;
             border: 1px solid transparent;
-            border-radius: 18px;
+            border-radius: 999px;
             font-size: 15px;
             font-weight: 600;
             cursor: pointer;
@@ -519,7 +522,7 @@
         .tm-btn:active { transform: scale(.97); }
 
         .tm-btn-primary {
-            background: linear-gradient(180deg, rgba(64,156,255,.92), rgba(0,113,227,.92));
+            background: #007AFF;
             border-color: rgba(255,255,255,.45);
             box-shadow: 0 8px 22px rgba(0,113,227,.35), inset 0 1px 0 rgba(255,255,255,.55);
             color: #fff;
