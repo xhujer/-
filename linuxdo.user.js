@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         多账号自动化助手（通行密钥版）
 // @namespace    http://tampermonkey.net/
-// @version      7.5.3
+// @version      7.5.4
 // @description  通行密钥多账号自动阅读：队列恢复、可靠切号、导航守护、已读隔离、任务租约、异常自恢复
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -14,28 +14,6 @@
 
 (function () {
     'use strict';
-
-    // =========================================================
-    // 7.5.0 优化：心跳节流、阅读循环降频检查、快速浏览时长修复、
-    // 蓝点容器去重、队列去重/抽取、配置钳制、点赞按钮重查、
-    // 已读 Set、恢复计数成功后重置、toast 兜底移除等（功能/默认值不变）
-    //
-    // 7.4.1
-    // =========================================================
-    //
-    // 修复（逻辑审查 + linux.do 官网核查，Discourse 2026.8.0）：
-    // 1. 页码哨兵 0→null；2. taskTimeout 180s→720s
-    // 3. taskAbortRequested 取消标志（外层超时后中止 simulateReading）
-    // 4. getCurrentUsername 改读 data-preloaded（三合一兜底）
-    // 5. isPageLoaded 改可见尺寸判断（常驻空 .loading-container）
-    // 6. isLiked() 适配新版文案（"删除"→"移除"）
-    // 7. 真实已读判定：滚到底后等蓝点消失（消失即停、最多5秒兜底），再停
-    //    约2.8秒看有没有新内容（蓝点重新出现），没有才换下一篇；蓝点5秒未
-    //    消失=被盾拦→跳 challenge 过盾→换文章读
-    // 8. 阅读逻辑：完整阅读(fullRead)=滚到底；快速浏览=滚约15-20秒随机
-    //    未到底就结束换下一篇；两种模式统一快速滚动
-    //
-    // =========================================================
 
     const CONFIG = {
         scroll: {
@@ -99,10 +77,6 @@
 
         randomOrder: true,
     };
-
-    // =========================================================
-    // 样式
-    // =========================================================
 
     const styles = `
         .tm-toast-container {
@@ -357,18 +331,10 @@
         document.body.appendChild(toastContainer);
     }
 
-    // =========================================================
-    // 菜单
-    // =========================================================
-
     GM_registerMenuCommand('⚙️ 配置', openConfig);
     GM_registerMenuCommand('▶️ 启动 / 停止', toggleScript);
     GM_registerMenuCommand('🔄 重置账号进度', resetAccountProgress);
     GM_registerMenuCommand('🧹 清理卡死状态', clearRuntimeLocks);
-
-    // =========================================================
-    // 基础工具
-    // =========================================================
 
     function randInt(min, max) {
         return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -450,7 +416,6 @@
             ...gmGet('globalSettings', {}),
         };
 
-        // 钳制到配置界面声明的范围，防负数/超大值导致流程异常
         raw.accountCount = clampNumber(raw.accountCount, 1, 20, DEFAULT_SETTINGS.accountCount);
         raw.topicsToRead = clampNumber(raw.topicsToRead, 1, 100, DEFAULT_SETTINGS.topicsToRead);
         raw.dailyLikesLimit = clampNumber(raw.dailyLikesLimit, 1, 50, DEFAULT_SETTINGS.dailyLikesLimit);
@@ -512,7 +477,6 @@
                 '.loading-container, .spinner, .discourse-loading'
             );
 
-        // 排除常驻空 .loading-container，只认可见加载指示器
         for (const el of loaders) {
             const rect =
                 el.getBoundingClientRect();
@@ -576,7 +540,6 @@
                 { once: true }
             );
 
-            // animationend 可能不触发（减动效等），兜底移除防堆积
             setTimeout(() => toast.remove(), 600);
         }, timeout);
     }
@@ -631,10 +594,6 @@
         }
     }
 
-    // =========================================================
-    // 运行世代 / Generation
-    // =========================================================
-
     function getRunGeneration() {
         return Number(
             gmGet('runGeneration', 0)
@@ -656,10 +615,6 @@
             getRunGeneration() === generation
         );
     }
-
-    // =========================================================
-    // 运行锁
-    // =========================================================
 
     function getRuntimeLock() {
         return ssGet('runtimeLock', null);
@@ -690,8 +645,6 @@
     function heartbeatRuntimeLock() {
         const now = Date.now();
 
-        // 阅读循环约 12ms 一轮，原实现每轮读+写 sessionStorage；
-        // 锁过期阈值是 taskTimeout(720s)，5 秒心跳足够
         if (now - _lastHeartbeatAt < 5000) return;
 
         const lock = getRuntimeLock();
@@ -776,12 +729,7 @@
         );
     }
 
-    // =========================================================
-    // 已读记录
-    // =========================================================
-
     async function getCurrentUsername() {
-        // 方式1：data-preloaded 的 currentUser
         try {
             const pre = document.getElementById(
                 'data-preloaded'
@@ -808,7 +756,6 @@
             }
         } catch {}
 
-        // 方式2：头像 alt
         try {
             const avatar =
                 document.querySelector(
@@ -831,7 +778,6 @@
             }
         } catch {}
 
-        // 方式3：/session/current.json 兜底
         try {
             const controller = new AbortController();
             const timer = setTimeout(
@@ -879,7 +825,6 @@
             await getCurrentUsername();
 
         if (!username) {
-            // 清掉上一个账号的 key，避免 markTopicRead 串号写入
             _readTopics = [];
             _readTopicsSet = new Set();
             _readTopicsKey = null;
@@ -1009,10 +954,6 @@
         }
     }
 
-    // =========================================================
-    // RequestManager
-    // =========================================================
-
     const RequestManager = {
         _lastAt: new Map(),
         _inFlight: new Map(),
@@ -1069,7 +1010,6 @@
                                 Date.now()
                             );
 
-                            // key 含页码，长期运行会无限增长，定期清理旧记录
                             if (this._lastAt.size > 100) {
                                 const cutoff = Date.now() - 60000;
                                 for (const [k, v] of this._lastAt) {
@@ -1120,10 +1060,6 @@
             }
         },
     };
-
-    // =========================================================
-    // 页码
-    // =========================================================
 
     function getLastFetchedPage() {
         const v = ssGet(
@@ -1209,10 +1145,6 @@
         );
     }
 
-    // =========================================================
-    // buildQueue
-    // =========================================================
-
     async function buildQueue(desiredCount) {
         const generation = getRunGeneration();
 
@@ -1291,7 +1223,6 @@
             });
         }
 
-        // new / latest 共用收集循环；返回 'abort' | '502' | null
         async function collect(endpoint, label, options) {
             const { allowReset, stopOn502 } = options;
             let emptyCount = 0;
@@ -1316,7 +1247,7 @@
                         {
                             minInterval: 800,
                             timeout: 20000,
-                            // 502 时不做请求层重试，交给上层暂停逻辑
+
                             retryable: stopOn502
                                 ? e =>
                                       String(e?.message || e) !==
@@ -1507,10 +1438,6 @@
 
         return topic;
     }
-
-    // =========================================================
-    // 配置
-    // =========================================================
 
     function openConfig() {
         if (
@@ -1862,10 +1789,6 @@
         );
     }
 
-    // =========================================================
-    // 通行密钥
-    // =========================================================
-
     function triggerPasskey() {
         const buttons =
             document.querySelectorAll(
@@ -1925,10 +1848,6 @@
                 }
             }, 200);
     }
-
-    // =========================================================
-    // 元素等待
-    // =========================================================
 
     function waitForElement(
         selector,
@@ -2001,10 +1920,6 @@
             }, 100);
     }
 
-    // =========================================================
-    // 登出
-    // =========================================================
-
     async function logout() {
         if (!document.querySelector(
             '#toggle-current-user'
@@ -2060,7 +1975,7 @@
                                     return;
                                 }
                                 try { logoutButton.click(); } catch { finish(false); return; }
-                                // 点击后验证头像入口消失才算登出成功
+
                                 let checks = 0;
                                 const verify = setInterval(() => {
                                     checks++;
@@ -2093,10 +2008,6 @@
         });
     }
 
-    // =========================================================
-    // SPA
-    // =========================================================
-
     function getPageWindow() {
         try {
             if (
@@ -2113,7 +2024,6 @@
 
     let navigationRunning = false;
 
-    // 话题已删除/不存在：无帖子流且出现错误页文案
     function isTopicDeletedOrMissing() {
         if (document.querySelector('.topic-post, .post-stream')) return false;
         if (document.querySelector('.not-found, .error-page, .topic-error')) return true;
@@ -2206,10 +2116,6 @@
                 topicId
             );
 
-            // -------------------------------------------------
-            // 1. Router
-            // -------------------------------------------------
-
             try {
                 const container =
                     pageWindow
@@ -2245,10 +2151,6 @@
                     e
                 );
             }
-
-            // -------------------------------------------------
-            // 2. 页面链接
-            // -------------------------------------------------
 
             try {
                 const anchor =
@@ -2288,10 +2190,6 @@
                 );
             }
 
-            // -------------------------------------------------
-            // 3. pushState
-            // -------------------------------------------------
-
             try {
                 history.pushState(
                     {},
@@ -2318,10 +2216,6 @@
                     e
                 );
             }
-
-            // -------------------------------------------------
-            // 最终兜底
-            // -------------------------------------------------
 
             console.warn(
                 '[导航] SPA导航失败，使用location.replace'
@@ -2367,10 +2261,6 @@
             }
         }
     }
-
-    // =========================================================
-    // 阅读完成检测（蓝点）
-    // =========================================================
 
     function parseCssPixels(value) {
         const parsed =
@@ -2551,7 +2441,6 @@
         );
     }
 
-    // 等待蓝点消失（蓝点消失即停，最多 timeoutMs 兜底）
     async function waitForBlueDotDisappear(
         timeoutMs = 5000
     ) {
@@ -2571,10 +2460,6 @@
 
         return !hasUnreadTimelineBlueDot();
     }
-
-    // =========================================================
-    // 滚动
-    // =========================================================
 
     function getScrollPlan() {
         return {
@@ -2596,10 +2481,6 @@
             allowFastScroll: true,
         };
     }
-
-    // =========================================================
-    // 模拟阅读
-    // =========================================================
 
     let isScrolling = false;
     let scrollStartTime = 0;
@@ -2626,7 +2507,6 @@
         const fullRead =
             settings.fullRead;
 
-        // 快速浏览时长（约 15-20 秒随机）
         const browseTime =
             randInt(15000, 20000);
 
@@ -2706,18 +2586,15 @@
                     return true;
                 }
 
-                // 帖子被删：立即结束，交给主流程跳下一篇
                 if (loops % 50 === 0 && isTopicDeletedOrMissing()) {
                     return 'deleted';
                 }
 
-                // 滚动无进展看门狗：到底了还滚不动
                 const curScrollTop = (document.scrollingElement || document.documentElement).scrollTop;
                 if (curScrollTop > lastScrollTop + 2) {
                     lastScrollTop = curScrollTop;
                     lastProgressAt = nowMs;
                 } else if (nowMs - lastProgressAt > 15000) {
-                    // 蓝点还在=被盾拦，跳 challenge；没蓝点=读完换下一篇
                     return hasUnreadTimelineBlueDot() ? 'blocked' : true;
                 }
 
@@ -2736,7 +2613,6 @@
                 }
 
                 if (nearBottom) {
-                    // 滚到底：等蓝点消失（蓝点消失就停，最多 5 秒兜底）
                     const blueDotCleared =
                         await waitForBlueDotDisappear(
                             5000
@@ -2746,7 +2622,6 @@
                         return 'blocked';
                     }
 
-                    // 蓝点消失后停约 2.8 秒
                     await sleep(
                         CONFIG.scroll
                             .normalBottomHoldMs
@@ -2760,14 +2635,12 @@
                         return false;
                     }
 
-                    // 看有没有新内容（蓝点有没有重新出现）
                     if (
                         !hasUnreadTimelineBlueDot()
                     ) {
-                        // 没有新内容 → 换下一篇
                         return true;
                     }
-                    // 有新内容（蓝点重新出现）→ 继续循环读
+
                     nearBottom = false;
                     lastBottomCheckAt = 0;
                 }
@@ -2828,11 +2701,6 @@
         }
     }
 
-    // =========================================================
-    // 点赞
-    // =========================================================
-
-    // 是否已点赞（兼容新旧文案）
     function isLiked(likeBtn) {
         if (!likeBtn) {
             return false;
@@ -3019,10 +2887,6 @@
         }
     }
 
-    // =========================================================
-    // 主流程
-    // =========================================================
-
     let autoFlowRunning =
         false;
 
@@ -3037,7 +2901,6 @@
         return tasks.stats;
     }
 
-    // 任务级取消标志：外层超时后及时中止 simulateReading
     let taskAbortRequested =
         false;
 
@@ -3104,9 +2967,6 @@
             return;
         }
 
-        // -----------------------------------------------------
-        // 过盾后：跳过被盾拦截的话题，读下一篇
-        // -----------------------------------------------------
         const blockedId =
             ssGet('blockedTopicId', null);
 
@@ -3151,9 +3011,6 @@
             return;
         }
 
-        // -----------------------------------------------------
-        // 帖子已删除/不存在：标记跳过，直接下一篇
-        // -----------------------------------------------------
         if (isTopicDeletedOrMissing()) {
             showMessage('🗑️ 帖子已删除，跳过读下一篇');
             markTopicRead(curId);
@@ -3167,10 +3024,6 @@
             await softNavigateTo(next.url, next.id);
             return;
         }
-
-        // -----------------------------------------------------
-        // 清理旧 processing 锁
-        // -----------------------------------------------------
 
         if (
             tasks.processingTopicId &&
@@ -3304,9 +3157,6 @@
                 return;
             }
 
-            // -------------------------------------------------
-            // 阅读中帖子被删：标记跳过，下一篇（不占名额）
-            // -------------------------------------------------
             if (taskResult === 'deleted') {
                 showMessage('🗑️ 帖子已删除，跳过读下一篇');
                 markTopicRead(curId);
@@ -3330,22 +3180,17 @@
                 return;
             }
 
-            // -------------------------------------------------
-            // 蓝点未消失（被 Cloudflare 盾拦截）：跳转 challenge 过盾
-            // -------------------------------------------------
             if (taskResult === 'blocked') {
                 showMessage(
                     '🛡️ 蓝点未消失，跳转过盾...',
                     8000
                 );
 
-                // 记录被盾拦截的话题，过盾后跳过它读下一篇
                 ssSet(
                     'blockedTopicId',
                     curId
                 );
 
-                // 放弃当前帖子（不标记已读），释放锁
                 const cur =
                     ssGet('tasks', null);
 
@@ -3381,10 +3226,6 @@
             if (!current) {
                 return;
             }
-
-            // -------------------------------------------------
-            // 任务完成
-            // -------------------------------------------------
 
             current.remainingTopics--;
 
@@ -3457,7 +3298,6 @@
                 return;
             }
 
-            // 连续阅读 60 分钟休息 10 分钟（配置页承诺，原实现缺失）
             const lastRestAt = current.stats.lastRestAt || current.stats.startTime;
             if (Date.now() - lastRestAt >= 3600000) {
                 updateRunningStatus('☕ 休息 10 分钟...');
@@ -3638,10 +3478,6 @@
         }
     }
 
-    // =========================================================
-    // 账号完成
-    // =========================================================
-
     let accountSwitchRunning =
         false;
 
@@ -3719,10 +3555,6 @@
 
             resetPageProgress();
 
-            // -------------------------------------------------
-            // 最后账号
-            // -------------------------------------------------
-
             if (isLastAccount) {
                 bumpRunGeneration();
 
@@ -3772,17 +3604,12 @@
             const nextAccountIndex =
                 acctIdx + 1;
 
-            // -------------------------------------------------
-            // 先增加 generation，让旧账号 await 后的代码失效
-            // -------------------------------------------------
-
             bumpRunGeneration();
 
             await sleep(
                 1200
             );
 
-            // 先登出并验证成功，再切账号序号；否则会拿旧账号跑新账号任务
             let loggedOut = await logout();
             if (!loggedOut && isLoggedIn()) {
                 await sleep(800);
@@ -3829,10 +3656,6 @@
                 false;
         }
     }
-
-    // =========================================================
-    // 导航守护
-    // =========================================================
 
     let guardInterval =
         null;
@@ -3882,16 +3705,11 @@
                         return;
                     }
 
-                    // 登录/challenge 页不守护，避免把用户从过盾/通行密钥页带走
                     if (isLoginPage() || isChallengePage()) {
                         pageLoadTime = Date.now();
                         lastPageUrl = location.href;
                         return;
                     }
-
-                    // -------------------------------------------------
-                    // 运行锁检查
-                    // -------------------------------------------------
 
                     if (
                         isRuntimeLockStale()
@@ -3925,10 +3743,6 @@
                             false;
                     }
 
-                    // -------------------------------------------------
-                    // 恢复锁
-                    // -------------------------------------------------
-
                     if (
                         guardRecovering
                     ) {
@@ -3956,10 +3770,6 @@
 
                     const currentUrl =
                         location.href;
-
-                    // -------------------------------------------------
-                    // URL变化
-                    // -------------------------------------------------
 
                     if (
                         currentUrl !==
@@ -3997,10 +3807,6 @@
                         now -
                         pageLoadTime;
 
-                    // -------------------------------------------------
-                    // 页面加载超时
-                    // -------------------------------------------------
-
                     if (
                         isTopicPage() &&
                         timeOnPage >
@@ -4016,10 +3822,6 @@
                         return;
                     }
 
-                    // -------------------------------------------------
-                    // 帖子卡死
-                    // -------------------------------------------------
-
                     if (
                         isTopicPage() &&
                         timeOnPage >
@@ -4032,10 +3834,6 @@
                         return;
                     }
 
-                    // -------------------------------------------------
-                    // 列表卡死
-                    // -------------------------------------------------
-
                     if (
                         !isTopicPage() &&
                         timeOnPage >
@@ -4045,10 +3843,6 @@
 
                         return;
                     }
-
-                    // -------------------------------------------------
-                    // 主流程锁死检测
-                    // -------------------------------------------------
 
                     const tasks =
                         ssGet(
@@ -4118,10 +3912,6 @@
                 null;
         }
     }
-
-    // =========================================================
-    // 恢复
-    // =========================================================
 
     async function recoverFromStuck() {
         if (
@@ -4245,10 +4035,6 @@
                 return;
             }
 
-            // -------------------------------------------------
-            // 帖子页
-            // -------------------------------------------------
-
             if (
                 isTopicPage()
             ) {
@@ -4289,10 +4075,6 @@
 
                 return;
             }
-
-            // -------------------------------------------------
-            // 列表页
-            // -------------------------------------------------
 
             console.log(
                 '[守护] 列表页恢复'
@@ -4391,10 +4173,6 @@
                 false;
         }
     }
-
-    // =========================================================
-    // 账号启动
-    // =========================================================
 
     let accountStartRunning =
         false;
@@ -4510,20 +4288,10 @@
             );
         }
 
-        // -----------------------------------------------------
-        // 恢复任务
-        // -----------------------------------------------------
-
         const savedTasks =
             ssGet(
                 'tasks',
                 null
-            );
-
-        const savedQueue =
-            ssGet(
-                'topicList',
-                []
             );
 
         if (
@@ -4543,7 +4311,6 @@
                 '[恢复] 恢复任务'
             );
 
-            // 清理死锁
             if (
                 savedTasks.processingStart &&
                 Date.now() -
@@ -4651,10 +4418,6 @@
             return;
         }
 
-        // -----------------------------------------------------
-        // 新任务
-        // -----------------------------------------------------
-
         updateRunningStatus(
             `🔄 账号 ${acctIdx + 1}/${settings.accountCount} 准备中...`
         );
@@ -4750,10 +4513,6 @@
         );
     }
 
-    // =========================================================
-    // SPA Hook
-    // =========================================================
-
     (function hookSPA() {
         const pageWindow = getPageWindow();
         if (pageWindow.__tmSpaHooked) return;
@@ -4840,10 +4599,6 @@
         }
     }
 
-    // ---------------------------------------------------------
-    // URL保险检测
-    // ---------------------------------------------------------
-
     let lastUrl =
         location.href;
 
@@ -4858,10 +4613,6 @@
             scheduleRouteChange();
         }
     }, 1000);
-
-    // =========================================================
-    // 全局 Watchdog
-    // =========================================================
 
     setInterval(() => {
         if (
@@ -4890,7 +4641,6 @@
             return;
         }
 
-        // processing锁过期（主流程运行中不算过期，完整阅读可达11分钟）
         if (
             !autoFlowRunning &&
             tasks.processingStart &&
@@ -4930,7 +4680,6 @@
             return;
         }
 
-        // runtime lock过期
         if (
             isRuntimeLockStale()
         ) {
@@ -4957,10 +4706,6 @@
             recoverFromStuck();
         }
     }, CONFIG.watchdog.heartbeatInterval);
-
-    // =========================================================
-    // 启动 / 停止
-    // =========================================================
 
     function toggleScript() {
         const enabled =
@@ -5070,10 +4815,6 @@
         }
     }
 
-    // =========================================================
-    // 页面加载入口
-    // =========================================================
-
     async function pageEntry() {
             if (
                 !gmGet(
@@ -5138,14 +4879,9 @@
                 return;
             }
 
-            // challenge 页等用户过盾，不抢导航
             if (isChallengePage()) {
                 return;
             }
-
-            // -------------------------------------------------
-            // 登录页
-            // -------------------------------------------------
 
             if (
                 isLoginPage()
@@ -5153,10 +4889,6 @@
                 waitAndTriggerPasskey();
                 return;
             }
-
-            // -------------------------------------------------
-            // 已有任务
-            // -------------------------------------------------
 
             const tasks =
                 ssGet(
@@ -5175,7 +4907,6 @@
                     '[入口] 恢复运行'
                 );
 
-                // 页面刷新后旧 JS 上下文已不存在，直接清理 processing 锁
                 if (
                     tasks.accountIndex ===
                     acctIdx
@@ -5202,10 +4933,6 @@
 
                 return;
             }
-
-            // -------------------------------------------------
-            // 已登录但无任务
-            // -------------------------------------------------
 
             if (
                 isLoggedIn()
@@ -5236,10 +4963,6 @@
     } else {
         window.addEventListener('load', pageEntry);
     }
-
-    // =========================================================
-    // 页面初始化
-    // =========================================================
 
     setTimeout(() => {
         if (
@@ -5286,5 +5009,4 @@
             }
         }
     }, 1500);
-
 })();
