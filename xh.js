@@ -33,10 +33,17 @@ function b64urlDecode(s) {
   s = String(s).replace(/-/g, '+').replace(/_/g, '/');
   while (s.length % 4) s += '=';
   if (typeof Buffer !== 'undefined') return Buffer.from(s, 'base64').toString('utf8');
-  const bin = atob(s);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder('utf-8').decode(bytes);
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let bin = '';
+  for (let i = 0; i < s.length; i += 4) {
+    const a = chars.indexOf(s[i]), b = chars.indexOf(s[i + 1]);
+    const c = s[i + 2] === '=' ? -1 : chars.indexOf(s[i + 2]);
+    const d = s[i + 3] === '=' ? -1 : chars.indexOf(s[i + 3]);
+    bin += String.fromCharCode((a << 2) | (b >> 4));
+    if (c >= 0) bin += String.fromCharCode(((b & 15) << 4) | (c >> 2));
+    if (d >= 0) bin += String.fromCharCode(((c & 3) << 6) | d);
+  }
+  try { return decodeURIComponent(escape(bin)); } catch (e) { return bin; }
 }
 
 function jwtPayload(token) {
@@ -51,6 +58,12 @@ function jwtExp(token) {
 function jwtSub(token) {
   const p = jwtPayload(token);
   return p && p.sub != null ? String(p.sub) : '';
+}
+
+function maskId(v) {
+  const s = String(v || '');
+  if (!s) return '';
+  return s.length <= 4 ? '***' : s.slice(0, 2) + '***' + s.slice(-2);
 }
 
 function headerOf(headers, name) {
@@ -385,17 +398,17 @@ function handleCapture() {
   }
 
   const prev = storeRead();
-  const changed = !prev || prev.token !== token;
   const sub = jwtSub(token);
   const appCode = fixCode(headerOf(req.headers, 'App-Code'));
+  const isNew = !prev || !prev.token || (sub && prev.sub !== sub);
+  const notified = isNew ? '' : (prev.notified || prev.sub || '');
 
-  storeWrite({ token, appCode, sub, ts: Date.now(), exp: exp || 0 });
+  storeWrite({ token, appCode, sub, ts: Date.now(), exp: exp || 0, notified: notified || sub });
 
-  if (changed) {
-    console.log(`[抓取] 已保存登录态${sub ? '，账号 ' + sub : ''}`);
+  if (isNew && notified !== sub) {
+    console.log(`三国杀签到\n已记录账号 ${maskId(sub)}\n每天自动签到`);
     if (typeof $notification !== 'undefined' && $notification) {
-      $notification.post('三国咸话', '已自动获取登录态',
-        `${sub ? '账号 ' + sub + '，' : ''}有效期至 ${exp ? new Date(exp).toLocaleDateString() : '约 30 天'}，之后无需手动填写`);
+      $notification.post('三国杀签到', '已记录账号 ' + maskId(sub), '每天自动签到');
     }
   }
   $.done({});
@@ -458,7 +471,7 @@ async function runCron() {
     console.log(why);
     if (conf.notify && typeof $notification !== 'undefined' && $notification) {
       $notification.post('三国咸话签到', '暂无登录态',
-        conf.auto === false ? '请在插件里打开「自动获取登录态」开关' : '打开一次小程序「三国咸话」即可自动获取');
+        conf.auto === false ? '请在插件里打开「获取Cookie」开关' : '打开一次小程序「三国咸话」即可自动获取');
     }
     $.done();
     return;
@@ -483,7 +496,7 @@ async function runCron() {
     }
 
     const before = readProfile(pj);
-    logs.push(`状态：${before.nick || '已登录'}${acc.sub ? '（' + acc.sub + '）' : ''}｜咸豆 ${before.coin != null ? before.coin : '?'}｜本月已签 ${before.signCount != null ? before.signCount : '?'} 天`);
+    logs.push(`状态：${before.nick || '已登录'}${acc.sub ? '（' + maskId(acc.sub) + '）' : ''}｜咸豆 ${before.coin != null ? before.coin : '?'}｜本月已签 ${before.signCount != null ? before.signCount : '?'} 天`);
 
     await doSign(headers, logs);
 

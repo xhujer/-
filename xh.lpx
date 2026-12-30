@@ -1,0 +1,24 @@
+#!name=三国杀签到
+#!desc=三国杀签到+每日任务
+#!author=Miing
+#!date=2026-12-30
+#!version=1.0.0
+#!tag=签到,
+#!icon=https://wenwen.wvw.pp.ua/uploads/20261203/5d4ba7cb53c0e897.jpg
+#!type=normal
+
+[Argument]
+
+cronInput = input,"10 8 * * *",tag=签到时间
+
+cookieCapture = switch,true,tag=获取Cookie
+
+[Script]
+
+http-request ^https?:\/\/(?:api-xh|wxforum)\.sanguosha\.cn\/ script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/xh.js?v=1.0.0, timeout=15, tag=获取cookie, enable={cookieCapture}
+
+cron {cronInput} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/xh.js?v=1.0.0, timeout=180, tag=每日签到, enable=true
+
+[Mitm]
+
+hostname = api-xh.sanguosha.cn, wxforum.sanguosha.cn
