@@ -175,7 +175,6 @@
         for (const p of paths) {
           try {
             const h = await api("GET", p, "/me/points");
-            console.log("积分记录 HTTP " + h.status + " code=" + (h.json ? h.json.code : ""));
             if (h.status !== 200 || !h.json) continue;
             const d = h.json.data || h.json;
             const arr = Array.isArray(d) ? d : (d.items || d.records || d.list || d.history || d.logs || h.json.items || h.json.records);
