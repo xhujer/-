@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.1
+// @version      11.0.2
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -53,7 +53,7 @@
             --ios-panel-radius: 24px;
             --ios-btn-width: 36px;
             --ios-btn-height: 36px;
-            --ios-blur: blur(35px) saturate(220%);
+            --ios-blur: blur(30px) saturate(180%);
             --ios-border: 1px solid rgba(255,255,255,.45);
         }
         tbody.topic-list-body tr.pinned {
@@ -98,10 +98,10 @@
             gap: 8px;
             border: var(--ios-border);
             border-radius: var(--ios-panel-radius);
-            background: rgba(255,255,255,.42);
+            background: linear-gradient(150deg, rgba(255,255,255,.55), rgba(255,255,255,.30));
             -webkit-backdrop-filter: var(--ios-blur);
             backdrop-filter: var(--ios-blur);
-            box-shadow: 0 12px 36px rgba(0,0,0,.08);
+            box-shadow: 0 12px 36px rgba(0,0,0,.12), inset 0 1px 0 rgba(255,255,255,.8), inset 0 -1px 0 rgba(255,255,255,.25);
         }
 
         #ld-nav-panel.ld-nav-hidden {
@@ -134,9 +134,9 @@
         }
 
         .dark-mode #ld-nav-panel {
-            background: rgba(28,28,30,.45);
-            border: 1px solid rgba(255,255,255,.15);
-            box-shadow: 0 12px 36px rgba(0,0,0,.4);
+            background: linear-gradient(150deg, rgba(72,72,80,.50), rgba(32,32,38,.38));
+            border: 1px solid rgba(255,255,255,.22);
+            box-shadow: 0 12px 36px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.3);
         }
 
         .dark-mode .ld-nav-btn {
@@ -212,8 +212,8 @@
             padding: 10px 20px !important;
             border-radius: 20px !important;
             background: linear-gradient(135deg, rgba(255,255,255,.72), rgba(255,255,255,.38)) !important;
-            -webkit-backdrop-filter: blur(22px) saturate(220%) !important;
-            backdrop-filter: blur(22px) saturate(220%) !important;
+            -webkit-backdrop-filter: blur(30px) saturate(180%) !important;
+            backdrop-filter: blur(30px) saturate(180%) !important;
             border: 1px solid rgba(255,255,255,.62) !important;
             color: rgba(20,20,20,.86) !important;
             box-shadow: 0 10px 30px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(255,255,255,.22) !important;
@@ -285,99 +285,208 @@
         #tm-config-overlay {
             position: fixed;
             inset: 0;
-            background: rgba(0,0,0,.4);
-            -webkit-backdrop-filter: blur(4px);
-            backdrop-filter: blur(4px);
+            background: rgba(24,24,32,.28);
+            -webkit-backdrop-filter: blur(10px) saturate(160%);
+            backdrop-filter: blur(10px) saturate(160%);
             z-index: 99998;
             display: flex;
             align-items: center;
             justify-content: center;
-            animation: tm-fade-in .2s ease-out;
+            animation: tm-fade-in .25s ease-out;
         }
 
         @keyframes tm-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
         #tm-config {
-            background: rgba(255,255,255,.96);
-            padding: 24px;
-            border-radius: 20px;
-            box-shadow: 0 20px 50px rgba(0,0,0,.2);
+            --lg-text: #1d1d1f;
+            --lg-sub: rgba(60,60,67,.72);
+            --lg-panel: linear-gradient(150deg, rgba(255,255,255,.58), rgba(255,255,255,.30) 55%, rgba(240,246,255,.38));
+            --lg-panel-border: rgba(255,255,255,.65);
+            --lg-section: rgba(255,255,255,.34);
+            --lg-section-border: rgba(255,255,255,.5);
+            --lg-item: rgba(255,255,255,.52);
+            --lg-item-border: rgba(255,255,255,.62);
+            --lg-field: rgba(255,255,255,.55);
+            --lg-field-border: rgba(255,255,255,.7);
+            --lg-highlight: rgba(255,255,255,.85);
+            --lg-btn-secondary: rgba(255,255,255,.5);
+            background: var(--lg-panel);
+            -webkit-backdrop-filter: blur(30px) saturate(180%);
+            backdrop-filter: blur(30px) saturate(180%);
+            border: 1px solid var(--lg-panel-border);
+            padding: 26px 22px;
+            border-radius: 32px;
+            box-shadow: 0 30px 80px rgba(0,0,0,.28), 0 8px 28px rgba(0,0,0,.14), inset 0 1px 0 var(--lg-highlight), inset 0 -1px 0 rgba(255,255,255,.25), inset 1px 0 0 rgba(255,255,255,.3), inset -1px 0 0 rgba(255,255,255,.3);
             width: 430px;
             max-width: 92vw;
             max-height: 82vh;
             overflow-y: auto;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            scrollbar-width: thin;
+            color: var(--lg-text);
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+            animation: tm-glass-in .35s cubic-bezier(.22,1.2,.36,1);
+        }
+
+        @keyframes tm-glass-in {
+            from { opacity: 0; transform: translateY(18px) scale(.97); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
         }
 
         .dark-mode #tm-config {
-            background: rgba(35,35,38,.96);
-            color: #fff;
+            --lg-text: #fff;
+            --lg-sub: rgba(235,235,245,.68);
+            --lg-panel: linear-gradient(150deg, rgba(72,72,80,.52), rgba(32,32,38,.40) 55%, rgba(44,48,64,.44));
+            --lg-panel-border: rgba(255,255,255,.24);
+            --lg-section: rgba(255,255,255,.07);
+            --lg-section-border: rgba(255,255,255,.12);
+            --lg-item: rgba(255,255,255,.10);
+            --lg-item-border: rgba(255,255,255,.15);
+            --lg-field: rgba(0,0,0,.28);
+            --lg-field-border: rgba(255,255,255,.18);
+            --lg-highlight: rgba(255,255,255,.32);
+            --lg-btn-secondary: rgba(255,255,255,.14);
+            box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 8px 28px rgba(0,0,0,.35), inset 0 1px 0 var(--lg-highlight), inset 0 -1px 0 rgba(255,255,255,.08);
+        }
+
+        @media (prefers-color-scheme: dark) {
+            #tm-config {
+                --lg-text: #fff;
+                --lg-sub: rgba(235,235,245,.68);
+                --lg-panel: linear-gradient(150deg, rgba(72,72,80,.52), rgba(32,32,38,.40) 55%, rgba(44,48,64,.44));
+                --lg-panel-border: rgba(255,255,255,.24);
+                --lg-section: rgba(255,255,255,.07);
+                --lg-section-border: rgba(255,255,255,.12);
+                --lg-item: rgba(255,255,255,.10);
+                --lg-item-border: rgba(255,255,255,.15);
+                --lg-field: rgba(0,0,0,.28);
+                --lg-field-border: rgba(255,255,255,.18);
+                --lg-highlight: rgba(255,255,255,.32);
+                --lg-btn-secondary: rgba(255,255,255,.14);
+            }
         }
 
         #tm-config h2 {
             margin: 0 0 20px;
             font-size: 20px;
-            color: #1d1d1f;
+            font-weight: 700;
+            letter-spacing: .2px;
+            color: var(--lg-text);
             text-align: center;
+            text-shadow: 0 1px 0 rgba(255,255,255,.35);
         }
 
-        .dark-mode #tm-config h2 { color: #fff; }
-
         .tm-settings-section {
-            background: #f5f5f7;
-            padding: 12px 15px;
-            border-radius: 10px;
+            background: var(--lg-section);
+            border: 1px solid var(--lg-section-border);
+            box-shadow: inset 0 1px 0 var(--lg-highlight), 0 4px 18px rgba(0,0,0,.05);
+            padding: 14px;
+            border-radius: 22px;
             margin-bottom: 12px;
         }
 
-        .dark-mode .tm-settings-section { background: rgba(255,255,255,.08); }
-
         .tm-settings-section h3 {
-            margin: 0 0 8px;
+            margin: 0 0 10px 4px;
             font-size: 12px;
-            color: #86868b;
-            font-weight: 500;
+            color: var(--lg-sub);
+            font-weight: 600;
             text-transform: uppercase;
-            letter-spacing: .5px;
+            letter-spacing: .6px;
         }
 
         .tm-settings-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 12px;
+            gap: 10px;
         }
 
         .tm-setting-item {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            background: #fff;
-            padding: 8px 12px;
-            border-radius: 8px;
-            border: 1px solid #e5e5e5;
+            background: var(--lg-item);
+            padding: 9px 12px;
+            min-height: 32px;
+            border-radius: 16px;
+            border: 1px solid var(--lg-item-border);
+            box-shadow: inset 0 1px 0 var(--lg-highlight), 0 2px 10px rgba(0,0,0,.04);
             gap: 10px;
-        }
-
-        .dark-mode .tm-setting-item {
-            background: rgba(255,255,255,.08);
-            border-color: rgba(255,255,255,.12);
         }
 
         .tm-setting-item label {
             font-size: 13px;
-            color: #1d1d1f;
+            font-weight: 500;
+            color: var(--lg-text);
             white-space: nowrap;
         }
 
-        .dark-mode .tm-setting-item label { color: #fff; }
-
         .tm-setting-item input[type="number"] {
             width: 58px;
-            padding: 4px 6px;
-            border: 1px solid #d2d2d7;
-            border-radius: 6px;
+            padding: 5px 6px;
+            background: var(--lg-field);
+            border: 1px solid var(--lg-field-border);
+            box-shadow: inset 0 1px 3px rgba(0,0,0,.06), inset 0 1px 0 var(--lg-highlight);
+            border-radius: 10px;
             font-size: 13px;
+            color: var(--lg-text);
             text-align: center;
+            outline: none;
+            transition: border-color .2s, box-shadow .2s;
+        }
+
+        .tm-setting-item input[type="number"]:focus,
+        .tm-setting-wide textarea:focus {
+            border-color: rgba(0,122,255,.65);
+            box-shadow: 0 0 0 3px rgba(0,122,255,.22), inset 0 1px 3px rgba(0,0,0,.06);
+        }
+
+        .tm-setting-item input[type="checkbox"] {
+            -webkit-appearance: none;
+            appearance: none;
+            transform: none !important;
+            flex: 0 0 auto;
+            position: relative;
+            width: 51px;
+            height: 31px;
+            margin: 0;
+            border: none;
+            border-radius: 999px;
+            background: rgba(120,120,128,.32);
+            box-shadow: inset 0 1px 3px rgba(0,0,0,.14), inset 0 0 0 1px rgba(255,255,255,.35);
+            cursor: pointer;
+            outline: none;
+            transition: background .25s ease;
+        }
+
+        .tm-setting-item input[type="checkbox"]::after {
+            content: "";
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 27px;
+            height: 27px;
+            border-radius: 50%;
+            background: linear-gradient(180deg, #fff, #f2f2f7);
+            box-shadow: 0 3px 8px rgba(0,0,0,.25), 0 1px 2px rgba(0,0,0,.18), inset 0 1px 0 #fff;
+            transition: transform .28s cubic-bezier(.3,1.35,.4,1);
+        }
+
+        .tm-setting-item input[type="checkbox"]:checked {
+            background: #34c759;
+            box-shadow: inset 0 1px 3px rgba(0,0,0,.12), inset 0 0 0 1px rgba(255,255,255,.3), 0 2px 10px rgba(52,199,89,.35);
+        }
+
+        .tm-setting-item input[type="checkbox"]:checked::after {
+            transform: translateX(20px);
+        }
+
+        .tm-setting-item input[type="checkbox"]:disabled {
+            opacity: .35;
+            cursor: default;
+        }
+
+        .tm-setting-item input[type="checkbox"]:focus-visible {
+            outline: 2px solid rgba(0,122,255,.65);
+            outline-offset: 2px;
         }
 
         .tm-setting-wide {
@@ -389,18 +498,21 @@
         .tm-setting-wide textarea {
             width: 100%;
             box-sizing: border-box;
-            padding: 6px 8px;
-            border: 1px solid #d2d2d7;
-            border-radius: 6px;
+            padding: 8px 10px;
+            background: var(--lg-field);
+            border: 1px solid var(--lg-field-border);
+            box-shadow: inset 0 1px 3px rgba(0,0,0,.06), inset 0 1px 0 var(--lg-highlight);
+            border-radius: 12px;
             font-size: 13px;
             line-height: 1.5;
+            color: var(--lg-text);
+            outline: none;
             resize: vertical;
+            transition: border-color .2s, box-shadow .2s;
         }
 
-        .dark-mode .tm-setting-wide textarea {
-            background: rgba(255,255,255,.08);
-            border-color: rgba(255,255,255,.12);
-            color: #fff;
+        .tm-setting-wide textarea::placeholder {
+            color: var(--lg-sub);
         }
 
         .tm-btn-container {
@@ -411,25 +523,38 @@
 
         .tm-btn {
             flex: 1;
-            padding: 10px;
-            border: none;
-            border-radius: 10px;
-            font-size: 14px;
+            padding: 12px;
+            border: 1px solid transparent;
+            border-radius: 18px;
+            font-size: 15px;
             font-weight: 600;
             cursor: pointer;
-            transition: all .2s;
+            transition: transform .15s ease, filter .2s ease, background .2s ease;
         }
 
-        .tm-btn-primary { background: #0071e3; color: #fff; }
-        .tm-btn-primary:hover { background: #0077ed; }
-        .tm-btn-secondary { background: #e8e8ed; color: #1d1d1f; }
-        .tm-btn-secondary:hover { background: #d2d2d7; }
+        .tm-btn:active { transform: scale(.97); }
+
+        .tm-btn-primary {
+            background: linear-gradient(180deg, rgba(64,156,255,.92), rgba(0,113,227,.92));
+            border-color: rgba(255,255,255,.45);
+            box-shadow: 0 8px 22px rgba(0,113,227,.35), inset 0 1px 0 rgba(255,255,255,.55);
+            color: #fff;
+        }
+        .tm-btn-primary:hover { filter: brightness(1.07); }
+
+        .tm-btn-secondary {
+            background: var(--lg-btn-secondary);
+            border-color: var(--lg-item-border);
+            box-shadow: inset 0 1px 0 var(--lg-highlight), 0 4px 14px rgba(0,0,0,.06);
+            color: var(--lg-text);
+        }
+        .tm-btn-secondary:hover { filter: brightness(1.05); }
 
         .tm-hint {
             font-size: 12px;
-            color: #86868b;
+            color: var(--lg-sub);
             text-align: center;
-            margin-top: 10px;
+            margin-top: 12px;
             line-height: 1.6;
         }
     `;
