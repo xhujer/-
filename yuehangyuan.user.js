@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.20
+// @version      11.0.22
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -538,7 +538,7 @@
             z-index: 3;
             display: flex;
             width: min(334px, 86%);
-            height: 62px;
+            height: 64px;
             padding: 4px;
             box-sizing: border-box;
             background: linear-gradient(160deg, rgba(255,255,255,.80), rgba(255,255,255,.58) 55%, rgba(245,248,255,.70));
@@ -547,11 +547,11 @@
             border: 1px solid rgba(0,0,0,.08);
             border-radius: 999px;
             box-shadow: 0 12px 32px rgba(20,20,28,.14), 0 2px 8px rgba(20,20,28,.08), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.50), inset 1px 0 0 rgba(255,255,255,.60), inset -1px 0 0 rgba(255,255,255,.60);
-            touch-action: none;
+            touch-action: manipulation;
             user-select: none;
             -webkit-user-select: none;
             -webkit-tap-highlight-color: transparent;
-            cursor: grab;
+            cursor: pointer;
         }
 
         .dark-mode .tm-pager-tabs {
@@ -583,17 +583,18 @@
         .tm-pager-thumb {
             position: absolute;
             top: 4px;
-            left: 4px;
+            left: calc(4px + (100% - 8px) / 3 * .075);
             z-index: 1;
-            width: calc((100% - 8px) / 3);
+            width: calc((100% - 8px) / 3 * .85);
             height: calc(100% - 8px);
             border-radius: 999px;
             background: rgba(0,0,0,.06);
             border: 1px solid transparent;
             box-shadow: inset 0 1px 0 rgba(255,255,255,.35);
-            transform: translateX(calc(var(--pager-index) * 100%)) scaleX(calc(var(--pager-stretch) * (1 + var(--pager-lift) * .07))) scaleY(calc(1 + var(--pager-lift) * .48));
+            transform: translate3d(calc(var(--pager-index) * 117.647%), 0, 0) scaleX(calc(var(--pager-stretch) * (1 + var(--pager-lift) * .10))) scaleY(calc(1 + var(--pager-lift) * .52));
+            will-change: transform;
             transform-origin: center;
-            transition: transform .5s cubic-bezier(.28,1.45,.36,1), background .3s ease, box-shadow .3s ease, border-color .3s ease;
+            transition: background .28s ease, box-shadow .28s ease, border-color .28s ease;
             pointer-events: none;
         }
 
@@ -632,7 +633,7 @@
             backdrop-filter: blur(1.5px) saturate(190%) brightness(1.14) contrast(1.03);
             border-color: rgba(255,255,255,.85);
             box-shadow: 0 16px 38px rgba(20,20,28,.26), 0 0 0 1px rgba(0,0,0,.10), inset 0 1.5px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,.65), inset 1px 0 0 rgba(255,255,255,.70), inset -1px 0 0 rgba(255,255,255,.70), inset 0 0 22px rgba(255,255,255,.35);
-            transition: transform .34s cubic-bezier(.28,1.45,.36,1), background .25s ease, box-shadow .25s ease, border-color .25s ease;
+            transition: background .22s ease, box-shadow .22s ease, border-color .22s ease;
         }
 
         .dark-mode .tm-pager-tabs.tm-pager-live .tm-pager-thumb {
@@ -646,9 +647,6 @@
             opacity: 1;
         }
 
-        .tm-pager-tabs.tm-pager-tracking .tm-pager-thumb {
-            transition: background .25s ease, box-shadow .25s ease, border-color .25s ease;
-        }
 
         .tm-pager-tab {
             position: relative;
@@ -668,7 +666,8 @@
             border-radius: 999px;
             cursor: pointer;
             white-space: nowrap;
-            transition: color .25s ease, transform .38s cubic-bezier(.28,1.45,.36,1);
+            transition: color .22s ease;
+            will-change: transform;
         }
 
         .dark-mode .tm-pager-tab {
@@ -676,8 +675,8 @@
         }
 
         .tm-pager-tab svg {
-            width: 23px;
-            height: 23px;
+            width: 24px;
+            height: 24px;
             fill: none;
             stroke: currentColor;
             stroke-width: 1.8;
@@ -688,6 +687,10 @@
 
         .tm-pager-tab.active {
             color: #007aff;
+        }
+
+        .dark-mode .tm-pager-tab.active {
+            color: #0a84ff;
         }
 
         .tm-pager-tab.active svg {
@@ -716,7 +719,6 @@
 
         .tm-pager-track.tm-pager-animating {
             will-change: transform;
-            transition: transform .32s cubic-bezier(.3, 1.15, .4, 1);
         }
 
         .tm-pager-page {
@@ -2019,9 +2021,9 @@
 
                     <div class="tm-pager-tabs" id="tm-pager-tabs">
                         <span class="tm-pager-thumb"></span>
-                        <button type="button" class="tm-pager-tab active" data-page="0"><svg viewBox="0 0 24 24"><path d="M12 5.5C10 4 7.2 3.4 4 3.4v15.2c3.2 0 6 .6 8 2.1 2-1.5 4.8-2.1 8-2.1V3.4c-3.2 0-6 .6-8 2.1z"/><path d="M12 5.5v15.2"/></svg><span>阅读</span></button>
-                        <button type="button" class="tm-pager-tab" data-page="1"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6"/><path d="M2.8 20.2c.7-3.4 3.1-5.2 6.2-5.2s5.5 1.8 6.2 5.2z"/><circle cx="17.6" cy="9" r="2.9"/><path d="M16.9 15.1c2.3.3 4 1.9 4.6 4.4l-3.2.4c-.3-1.9-1-3.5-2.2-4.6z"/></svg><span>多账号</span></button>
-                        <button type="button" class="tm-pager-tab" data-page="2"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span>休息</span></button>
+                        <button type="button" class="tm-pager-tab active" data-page="0" aria-label="阅读"><svg viewBox="0 0 24 24"><path d="M12 5.5C10 4 7.2 3.4 4 3.4v15.2c3.2 0 6 .6 8 2.1 2-1.5 4.8-2.1 8-2.1V3.4c-3.2 0-6 .6-8 2.1z"/><path d="M12 5.5v15.2"/></svg><span>阅读</span></button>
+                        <button type="button" class="tm-pager-tab" data-page="1" aria-label="多账号"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6"/><path d="M2.8 20.2c.7-3.4 3.1-5.2 6.2-5.2s5.5 1.8 6.2 5.2z"/><circle cx="17.6" cy="9" r="2.9"/><path d="M16.9 15.1c2.3.3 4 1.9 4.6 4.4l-3.2.4c-.3-1.9-1-3.5-2.2-4.6z"/></svg><span>多账号</span></button>
+                        <button type="button" class="tm-pager-tab" data-page="2" aria-label="休息"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span>休息</span></button>
                     </div>
 
                     <div class="tm-btn-container">
@@ -2031,52 +2033,35 @@
                 </div>
             </div>
         `);
-        const pagerViewport = document.getElementById('tm-pager-viewport');
         const pagerTrack = document.getElementById('tm-pager-track');
         const pagerTabs = Array.from(document.querySelectorAll('.tm-pager-tab'));
         const pagerTabsBar = document.getElementById('tm-pager-tabs');
         let pagerActiveIndex = 0;
         let pagerProgress = 0;
-        let pagerLensTimer = 0;
-        let pagerDragging = false;
-        let pagerDragStartX = 0;
-        let pagerDragStartProgress = 0;
-        let pagerSuppressClick = false;
         let pagerAnimating = false;
         let pagerPendingIndex = null;
-        let pagerAnimTimer = 0;
+        let pagerRafId = 0;
         const setPagerActive = index => {
             pagerActiveIndex = Math.max(0, Math.min(2, index));
             pagerTabs.forEach((tab, tabIndex) => tab.classList.toggle('active', tabIndex === pagerActiveIndex));
         };
-        const renderPagerTrack = (progress, animate) => {
-            pagerProgress = Math.max(-0.18, Math.min(2.18, progress));
-            pagerTrack.classList.toggle('tm-pager-animating', !!animate);
-            pagerTrack.style.transform = `translate3d(${(-pagerProgress * 100 / 3).toFixed(4)}%, 0, 0)`;
+        const renderPagerTrack = progress => {
+            pagerProgress = progress;
+            pagerTrack.style.transform = `translate3d(${(-progress * 100 / 3).toFixed(4)}%, 0, 0)`;
         };
-        const updatePagerVisual = (progress, lift) => {
-            const clamped = Math.max(0, Math.min(2, progress));
-            const fraction = clamped - Math.floor(clamped);
-            pagerTabsBar.style.setProperty('--pager-index', clamped);
-            pagerTabsBar.style.setProperty('--pager-stretch', 1 + Math.sin(fraction * Math.PI) * 0.10);
-            pagerTabsBar.style.setProperty('--pager-lift', lift);
+        const updatePagerVisual = (progress, lift, stretch) => {
+            pagerTabsBar.style.setProperty('--pager-index', progress.toFixed(4));
+            pagerTabsBar.style.setProperty('--pager-stretch', stretch.toFixed(4));
+            pagerTabsBar.style.setProperty('--pager-lift', lift.toFixed(4));
             pagerTabs.forEach((tab, tabIndex) => {
-                const zoom = 1 + Math.max(0, 1 - Math.abs(clamped - tabIndex)) * 0.20 * lift;
-                tab.style.transform = zoom > 1.01 ? `scale(${zoom.toFixed(3)})` : '';
+                const zoom = 1 + Math.max(0, 1 - Math.abs(progress - tabIndex)) * 0.22 * lift;
+                tab.style.transform = zoom > 1.005 ? `scale(${zoom.toFixed(3)})` : '';
             });
-            setPagerActive(Math.round(clamped));
         };
-        const applyPagerProgress = (progress, lift, animate) => {
-            renderPagerTrack(progress, animate);
-            updatePagerVisual(progress, lift);
-        };
-        const settlePagerLens = delay => {
-            clearTimeout(pagerLensTimer);
-            pagerLensTimer = setTimeout(() => {
-                pagerTabsBar.classList.remove('tm-pager-tracking');
-                updatePagerVisual(pagerActiveIndex, 0);
-                pagerLensTimer = setTimeout(() => pagerTabsBar.classList.remove('tm-pager-live'), 320);
-            }, delay);
+        const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+        const springEase = t => {
+            const c = 1.35;
+            return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2);
         };
         const goToPagerPage = index => {
             const target = Math.max(0, Math.min(2, index));
@@ -2084,69 +2069,52 @@
                 pagerPendingIndex = target;
                 return;
             }
-            if (target === pagerActiveIndex && Math.abs(pagerProgress - target) < 0.001) {
-                settlePagerLens(0);
-                return;
-            }
+            const from = pagerProgress;
+            const distance = target - from;
             pagerAnimating = true;
             setPagerActive(target);
             pagerTabsBar.classList.add('tm-pager-live');
-            pagerTabsBar.classList.remove('tm-pager-tracking');
-            void pagerTrack.offsetWidth;
-            applyPagerProgress(target, 1, true);
-            settlePagerLens(320);
-            clearTimeout(pagerAnimTimer);
-            pagerAnimTimer = setTimeout(() => {
-                pagerAnimating = false;
+            pagerTrack.classList.add('tm-pager-animating');
+            const duration = distance === 0 ? 420 : 460 + Math.abs(distance) * 140;
+            const startAt = performance.now();
+            let lastProgress = from;
+            const frame = now => {
+                const t = Math.min(1, (now - startAt) / duration);
+                const eased = distance === 0 ? 0 : springEase(t);
+                const progress = from + distance * eased;
+                const lift = t < 0.18 ? easeOutCubic(t / 0.18)
+                    : t > 0.72 ? Math.max(0, 1 - easeOutCubic((t - 0.72) / 0.28))
+                    : 1;
+                const velocity = Math.abs(progress - lastProgress);
+                lastProgress = progress;
+                const stretch = 1 + Math.min(0.16, velocity * 1.15) * lift;
+                renderPagerTrack(progress);
+                updatePagerVisual(progress, lift, stretch);
+                if (t < 1) {
+                    pagerRafId = requestAnimationFrame(frame);
+                    return;
+                }
+                renderPagerTrack(target);
+                updatePagerVisual(target, 0, 1);
+                pagerTabsBar.classList.remove('tm-pager-live');
                 pagerTrack.classList.remove('tm-pager-animating');
-                renderPagerTrack(pagerActiveIndex, false);
-                if (pagerPendingIndex !== null && pagerPendingIndex !== pagerActiveIndex) {
+                pagerAnimating = false;
+                if (pagerPendingIndex !== null && pagerPendingIndex !== target) {
                     const pending = pagerPendingIndex;
                     pagerPendingIndex = null;
                     goToPagerPage(pending);
                 } else {
                     pagerPendingIndex = null;
                 }
-            }, 340);
+            };
+            cancelAnimationFrame(pagerRafId);
+            pagerRafId = requestAnimationFrame(frame);
         };
         pagerTabs.forEach(tab => tab.addEventListener('click', () => {
-            if (pagerSuppressClick) {
-                pagerSuppressClick = false;
-                return;
-            }
             goToPagerPage(Number(tab.dataset.page));
         }));
-        pagerTabsBar.addEventListener('pointerdown', event => {
-            if (pagerAnimating)
-                return;
-            pagerDragging = true;
-            pagerDragStartX = event.clientX;
-            pagerDragStartProgress = pagerProgress;
-            clearTimeout(pagerLensTimer);
-            pagerTabsBar.classList.add('tm-pager-live', 'tm-pager-tracking');
-            pagerTabsBar.setPointerCapture?.(event.pointerId);
-            updatePagerVisual(pagerProgress, 1);
-        });
-        pagerTabsBar.addEventListener('pointermove', event => {
-            if (!pagerDragging)
-                return;
-            const tabWidth = pagerTabsBar.clientWidth / 3;
-            if (tabWidth <= 0)
-                return;
-            const progress = pagerDragStartProgress + (event.clientX - pagerDragStartX) / tabWidth;
-            applyPagerProgress(progress, 1, false);
-        });
-        const endPagerDrag = () => {
-            if (!pagerDragging)
-                return;
-            pagerDragging = false;
-            pagerSuppressClick = true;
-            setTimeout(() => { pagerSuppressClick = false; }, 350);
-            goToPagerPage(Math.round(Math.max(0, Math.min(2, pagerProgress))));
-        };
-        pagerTabsBar.addEventListener('pointerup', endPagerDrag);
-        pagerTabsBar.addEventListener('pointercancel', endPagerDrag);
-        renderPagerTrack(0, false);
+        renderPagerTrack(0);
+        updatePagerVisual(0, 0, 1);
         document.getElementById('tm-save-config').addEventListener('click', saveConfig);
         document.getElementById('tm-close-config').addEventListener('click', () => {
             document.getElementById('tm-config-overlay')?.remove();
