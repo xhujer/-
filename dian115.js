@@ -167,10 +167,10 @@
       const r = await api("POST", "/api/portal/signin", "/me/signin", JSON.stringify({ mode: "normal" }));
       const j = r.json || {}, code = String(j.code || "");
       async function historyLines() {
-        const paths = ["/api/portal/me/points/ledger?page=1&size=30"];
+        const paths = ["/api/portal/me/points/ledger"];
         for (const p of paths) {
           try {
-            const h = await api("GET", p, "/me");
+            const h = await api("GET", p, "/me/points");
             console.log("积分记录 HTTP " + h.status + " code=" + (h.json ? h.json.code : ""));
             if (h.status !== 200 || !h.json) continue;
             const d = h.json.data || h.json;
