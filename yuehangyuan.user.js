@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.9
+// @version      11.0.10
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -53,7 +53,7 @@
             --ios-panel-radius: 24px;
             --ios-btn-width: 36px;
             --ios-btn-height: 36px;
-            --ios-blur: blur(30px) saturate(180%);
+            --ios-blur: blur(14px) saturate(160%);
             --ios-border: 1px solid rgba(255,255,255,.45);
         }
         tbody.topic-list-body tr.pinned {
@@ -212,8 +212,8 @@
             padding: 10px 20px !important;
             border-radius: 20px !important;
             background: linear-gradient(135deg, rgba(255,255,255,.72), rgba(255,255,255,.38)) !important;
-            -webkit-backdrop-filter: blur(30px) saturate(180%) !important;
-            backdrop-filter: blur(30px) saturate(180%) !important;
+            -webkit-backdrop-filter: blur(14px) saturate(160%) !important;
+            backdrop-filter: blur(14px) saturate(160%) !important;
             border: 1px solid rgba(255,255,255,.62) !important;
             color: rgba(20,20,20,.86) !important;
             box-shadow: 0 10px 30px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(255,255,255,.22) !important;
@@ -577,16 +577,13 @@
     };
     const CONFIG = {
         scroll: {
-            stepRatioMin: 0.09,
-            stepRatioMax: 0.17,
-            minStep: 55,
-            frameDurationMin: 360,
-            frameDurationMax: 620,
-            frameDelayMin: 80,
-            frameDelayMax: 190,
-            readingPauseChance: 0.14,
-            readingPauseMin: 550,
-            readingPauseMax: 1500,
+            minStep: 5,
+            maxStep: 10,
+            frameDelayMin: 10,
+            frameDelayMax: 15,
+            fastScrollChance: 0.08,
+            fastScrollMin: 80,
+            fastScrollMax: 200,
             bottomHoldMs: 2800,
             bottomCheckInterval: 250,
         },
@@ -865,12 +862,12 @@
                 ssSet('autoRunning', false);
                 stopNavigationGuard();
                 showStatusFlash(`⚠️ 该账号今日已执行，请选择下一个账号（第 ${wrongCount} 次）`, 6000);
-                await sleep(1200);
+                await sleep(400);
                 if (!isMultiRunActive())
                     return false;
                 let loggedOut = await logout();
                 if (!loggedOut && (currentUsername || document.querySelector('#toggle-current-user'))) {
-                    await sleep(800);
+                    await sleep(300);
                     loggedOut = await logout();
                 }
                 if (!isMultiRunActive())
@@ -882,7 +879,7 @@
                     return false;
                 }
                 ssSet('passkeyLastClickAt', 0);
-                await sleep(800);
+                await sleep(300);
                 if (!isMultiRunActive())
                     return false;
                 location.replace('https://linux.do/login');
@@ -2058,7 +2055,8 @@
                     updateRunningStatus(`${label} ${topicList.length}/${desiredCount}` +
                         (showSkipped ? `（跳过 ${totalSkipped}）` : ''));
                     page++;
-                    await randomDelay(300, 600);
+                    if (topicList.length < desiredCount && page <= pageLimit)
+                        await randomDelay(300, 600);
                 }
                 catch (error) {
                     if (await handleFetchError(error) === 'stop')
@@ -2296,59 +2294,10 @@
         }
         return false;
     }
-    function setScrollTopValue(value) {
-        const maximumY = getMaxScrollY();
-        const y = Math.max(0, Math.min(value, maximumY));
-        window.scrollTo(0, y);
-    }
-    function scrollByFrameLinear(distance, duration, runId, topicId, flowToken) {
-        return new Promise(resolve => {
-            if (!distance || !Number.isFinite(distance)) {
-                resolve(false);
-                return;
-            }
-            const startY = getScrollTop();
-            const maximumY = getMaxScrollY();
-            const targetY = Math.max(0, Math.min(maximumY, startY + distance));
-            const actualDistance = targetY - startY;
-            if (Math.abs(actualDistance) < 1) {
-                resolve(false);
-                return;
-            }
-            const startAt = performance.now();
-            const totalDuration = Math.max(80, duration);
-            const stepFrame = now => {
-                if (!isTopicFlowActive(runId, topicId, flowToken) ||
-                    !isScrolling ||
-                    scrollingOwnerToken !== flowToken) {
-                    resolve(false);
-                    return;
-                }
-                const progress = Math.min(1, (now - startAt) / totalDuration);
-                setScrollTopValue(startY + actualDistance * progress);
-                if (progress < 1) {
-                    requestAnimationFrame(stepFrame);
-                }
-                else {
-                    resolve(true);
-                }
-            };
-            requestAnimationFrame(stepFrame);
-        });
-    }
     function getScrollPlan() {
-        const viewportHeight = Math.max(window.innerHeight || 0, 640);
-        const minimumStep = Math.max(CONFIG.scroll.minStep, Math.floor(viewportHeight * CONFIG.scroll.stepRatioMin));
-        const maximumStep = Math.max(minimumStep + 20, Math.floor(viewportHeight * CONFIG.scroll.stepRatioMax));
-        const step = randInt(minimumStep, maximumStep);
-        let delay = randInt(CONFIG.scroll.frameDelayMin, CONFIG.scroll.frameDelayMax);
-        if (Math.random() < CONFIG.scroll.readingPauseChance) {
-            delay += randInt(CONFIG.scroll.readingPauseMin, CONFIG.scroll.readingPauseMax);
-        }
         return {
-            step,
-            duration: randInt(CONFIG.scroll.frameDurationMin, CONFIG.scroll.frameDurationMax),
-            delay,
+            step: randInt(CONFIG.scroll.minStep, CONFIG.scroll.maxStep),
+            delay: randInt(CONFIG.scroll.frameDelayMin, CONFIG.scroll.frameDelayMax),
         };
     }
     function accumulateTime() {
@@ -2451,6 +2400,12 @@
             let lastProgressScrollTop = lastObservedScrollTop;
             let lastProgressAt = Date.now();
             let hasMovedDown = false;
+            let maxReachedScrollTop = lastObservedScrollTop;
+            let lastScrollHeight = getScrollHeight();
+            let lastGuardCheckAt = 0;
+            let lastBottomCheckAt = 0;
+            let nearBottom = false;
+            let lastRestCheckAt = Date.now();
             let loops = 0;
             while (isScrolling && scrollingOwnerToken === flowToken) {
                 loops++;
@@ -2458,13 +2413,29 @@
                     return { status: 'cancelled', reason: 'flow-inactive' };
                 }
                 const elapsed = Date.now() - scrollStartTime;
-                if (elapsed > hardLimitMs || loops > 5000) {
+                if (elapsed > hardLimitMs || loops > Math.ceil(hardLimitMs / 10) + 1000) {
                     console.warn('[阅读] 超时或循环次数超限');
                     return { status: 'failed', reason: 'read-timeout' };
                 }
                 const plan = getScrollPlan();
-                await scrollByFrameLinear(plan.step, plan.duration, runId, topicId, flowToken);
+                window.scrollBy({ top: plan.step, behavior: 'smooth' });
                 const currentScrollTop = getScrollTop();
+                if (Date.now() - lastGuardCheckAt >= 200) {
+                    lastGuardCheckAt = Date.now();
+                    const scrollHeightNow = getScrollHeight();
+                    if (scrollHeightNow < lastScrollHeight - 50) {
+                        maxReachedScrollTop = Math.max(currentScrollTop,
+                            maxReachedScrollTop - (lastScrollHeight - scrollHeightNow));
+                    }
+                    lastScrollHeight = scrollHeightNow;
+                    if (currentScrollTop > maxReachedScrollTop) {
+                        maxReachedScrollTop = currentScrollTop;
+                    }
+                    else if (maxReachedScrollTop - currentScrollTop > 160 &&
+                        currentScrollTop < getMaxScrollY() - 160) {
+                        window.scrollTo(0, Math.min(maxReachedScrollTop, getMaxScrollY()));
+                    }
+                }
                 if (currentScrollTop > lastObservedScrollTop + 1)
                     hasMovedDown = true;
                 lastObservedScrollTop = currentScrollTop;
@@ -2475,8 +2446,12 @@
                 else if (Date.now() - lastProgressAt > 15000 && hasUnreadTimelineBlueDot()) {
                     return { status: 'failed', reason: 'blue-dot-blocked' };
                 }
+                if (Date.now() - lastBottomCheckAt >= 200) {
+                    lastBottomCheckAt = Date.now();
+                    nearBottom = isNearBottom();
+                }
                 const canStartBottomHold = hasMovedDown || !isPageScrollable();
-                if (canStartBottomHold && isNearBottom()) {
+                if (canStartBottomHold && nearBottom) {
                     const bottomStable = await waitForStableBottom(topicId, runId, flowToken, fullRead, normalDeadlineAt);
                     if (!isTopicFlowActive(runId, topicId, flowToken)) {
                         return { status: 'cancelled', reason: 'flow-inactive' };
@@ -2504,7 +2479,18 @@
                 if (!isTopicFlowActive(runId, topicId, flowToken)) {
                     return { status: 'cancelled', reason: 'flow-inactive' };
                 }
-                if (accumulateTime()) {
+                if (Math.random() < CONFIG.scroll.fastScrollChance) {
+                    window.scrollBy({
+                        top: randInt(CONFIG.scroll.fastScrollMin, CONFIG.scroll.fastScrollMax),
+                        behavior: 'smooth',
+                    });
+                    await sleep(200);
+                    if (!isTopicFlowActive(runId, topicId, flowToken)) {
+                        return { status: 'cancelled', reason: 'flow-inactive' };
+                    }
+                }
+                if (Date.now() - lastRestCheckAt >= 500 &&
+                    (lastRestCheckAt = Date.now(), accumulateTime())) {
                     if (!await pauseForRest()) {
                         return { status: 'cancelled', reason: 'rest-cancelled' };
                     }
@@ -2517,6 +2503,8 @@
                     normalDeadlineAt = scrollStartTime + normalTargetMs;
                     lastProgressScrollTop = getScrollTop();
                     lastProgressAt = Date.now();
+                    maxReachedScrollTop = lastProgressScrollTop;
+                    lastScrollHeight = getScrollHeight();
                 }
             }
             return { status: 'cancelled', reason: 'scrolling-stopped' };
@@ -2553,17 +2541,19 @@
         const accountIndex = getCurrentAcctIdx();
         const total = getAccountTotal(settings);
         showStatusFlash(`🔑 账号 ${accountIndex + 1}/${total}，请完成通行密钥验证`, 10000);
+        if (isLoginPage() && triggerPasskey())
+            return;
         let attempts = 0;
         passkeyTimer = setInterval(() => {
             attempts++;
-            if (!isMultiRunActive() || !isLoginPage() || triggerPasskey() || attempts >= 300) {
+            if (!isMultiRunActive() || !isLoginPage() || triggerPasskey() || attempts >= 600) {
                 clearInterval(passkeyTimer);
                 passkeyTimer = null;
                 return;
             }
-            if (attempts % 50 === 0)
+            if (attempts % 100 === 0)
                 showStatusFlash(`🔑 账号 ${accountIndex + 1}/${total}，请完成通行密钥验证`, 10000);
-        }, 200);
+        }, 100);
     }
     function waitForElement(selector, timeout = 6000) {
         return new Promise(resolve => {
@@ -2583,7 +2573,7 @@
                     clearInterval(timer);
                     resolve(null);
                 }
-            }, 100);
+            }, 50);
         });
     }
     function findLogoutButton() {
@@ -2591,16 +2581,6 @@
             Array.from(document.querySelectorAll('button, a, [role="button"]'))
                 .find(element => ['退出', '退出登录', '登出'].includes((element.textContent || '').trim())) ||
             null;
-    }
-    async function waitForLogoutButton(timeout) {
-        const startedAt = Date.now();
-        while (Date.now() - startedAt < timeout) {
-            const button = findLogoutButton();
-            if (button)
-                return button;
-            await sleep(300);
-        }
-        return findLogoutButton();
     }
     async function logout() {
         if (!document.querySelector('#toggle-current-user')) {
@@ -2617,18 +2597,27 @@
         catch {
             return false;
         }
-        let logoutButton = await waitForLogoutButton(3000);
-        if (!logoutButton) {
-            const tab = await waitForElement('.bottom-tabs .user-menu-tab', 3000);
-            if (tab) {
-                try {
-                    tab.click();
+        let logoutButton = null;
+        let tabClicked = false;
+        const menuDeadline = Date.now() + 9000;
+        while (Date.now() < menuDeadline && !logoutButton) {
+            logoutButton = findLogoutButton();
+            if (logoutButton)
+                break;
+            if (!tabClicked) {
+                const tab = document.querySelector('.bottom-tabs .user-menu-tab');
+                if (tab) {
+                    tabClicked = true;
+                    try {
+                        tab.click();
+                    }
+                    catch {
+                        return false;
+                    }
+                    continue;
                 }
-                catch {
-                    return false;
-                }
-                logoutButton = await waitForLogoutButton(6000);
             }
+            await sleep(50);
         }
         if (!logoutButton)
             return false;
@@ -2639,7 +2628,7 @@
             return false;
         }
         while (Date.now() < deadline && document.querySelector('#toggle-current-user'))
-            await sleep(200);
+            await sleep(50);
         await ensureAuthState(true);
         return !currentUsername && !document.querySelector('#toggle-current-user');
     }
@@ -2664,7 +2653,12 @@
             await randomDelay(800, 1500);
             if (!isBrowseRunActive(runId) || getCurrentTopicId() !== topicId || Date.now() > deadline)
                 return;
-            const posts = shuffleArray(Array.from(document.querySelectorAll('.topic-post')));
+            const posts = shuffleArray(Array.from(document.querySelectorAll('.topic-post'))
+                .filter(post => {
+                    const button = post.querySelector(selector);
+                    return button && !isLiked(button) &&
+                        button.getBoundingClientRect().top >= -40;
+                }));
             for (const post of posts) {
                 if (!isBrowseRunActive(runId) || getCurrentTopicId() !== topicId || Date.now() > deadline)
                     return;
@@ -2674,7 +2668,8 @@
                 const likeButton = post.querySelector(selector);
                 if (!likeButton || isLiked(likeButton))
                     continue;
-                likeButton.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (likeButton.getBoundingClientRect().bottom > window.innerHeight)
+                    likeButton.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 await randomDelay(800, 1200);
                 if (!isBrowseRunActive(runId) || getCurrentTopicId() !== topicId || Date.now() > deadline)
                     return;
@@ -3062,13 +3057,13 @@
             showStatusFlash(`✅ 账号 ${accountIndex + 1}/${totalAccounts} 完成！读 ${done} 篇，赞 ${likes} 次，耗时 ${elapsed} 分钟`, 6000);
             bumpBrowseRunId();
             ssSet('autoRunning', false);
-            await sleep(1200);
+            await sleep(400);
             if (!isMultiRunActive())
                 return;
             showStatusFlash('任务完成，正在退出切换账号...', 6000);
             let loggedOut = await logout();
             if (!loggedOut && (currentUsername || document.querySelector('#toggle-current-user'))) {
-                await sleep(800);
+                await sleep(300);
                 loggedOut = await logout();
             }
             if (!isMultiRunActive())
@@ -3087,7 +3082,7 @@
                 startedAt: Date.now(),
             });
             ssSet('passkeyLastClickAt', 0);
-            await sleep(800);
+            await sleep(300);
             if (!isMultiRunActive())
                 return;
             location.replace('https://linux.do/login');
@@ -3252,7 +3247,7 @@
         setTimeout(() => {
             if (isBrowseRunActive(runId))
                 startSingleTask();
-        }, 350);
+        }, 100);
     }
     async function onRouteChange() {
         const routeUrl = location.href;
@@ -3389,7 +3384,7 @@
                 if (mutationsContainNewDialog(mutations))
                     scheduleChallengeCheck(0);
                 if (mutations.some(mutation => !isInternalMutation(mutation)))
-                    scheduleUiRefresh(200);
+                    scheduleUiRefresh(isScrolling ? 1000 : 200);
             });
             shellObserver.observe(document.documentElement, {
                 childList: true,
