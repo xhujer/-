@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.2
+// @version      11.0.3
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -348,22 +348,6 @@
             box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 8px 28px rgba(0,0,0,.35), inset 0 1px 0 var(--lg-highlight), inset 0 -1px 0 rgba(255,255,255,.08);
         }
 
-        @media (prefers-color-scheme: dark) {
-            #tm-config {
-                --lg-text: #fff;
-                --lg-sub: rgba(235,235,245,.68);
-                --lg-panel: linear-gradient(150deg, rgba(72,72,80,.52), rgba(32,32,38,.40) 55%, rgba(44,48,64,.44));
-                --lg-panel-border: rgba(255,255,255,.24);
-                --lg-section: rgba(255,255,255,.07);
-                --lg-section-border: rgba(255,255,255,.12);
-                --lg-item: rgba(255,255,255,.10);
-                --lg-item-border: rgba(255,255,255,.15);
-                --lg-field: rgba(0,0,0,.28);
-                --lg-field-border: rgba(255,255,255,.18);
-                --lg-highlight: rgba(255,255,255,.32);
-                --lg-btn-secondary: rgba(255,255,255,.14);
-            }
-        }
 
         #tm-config h2 {
             margin: 0 0 20px;
@@ -422,8 +406,8 @@
         .tm-setting-item input[type="number"] {
             width: 58px;
             padding: 5px 6px;
-            background: var(--lg-field);
-            border: 1px solid var(--lg-field-border);
+            background: var(--lg-field) !important;
+            border: 1px solid var(--lg-field-border) !important;
             box-shadow: inset 0 1px 3px rgba(0,0,0,.06), inset 0 1px 0 var(--lg-highlight);
             border-radius: 10px;
             font-size: 13px;
@@ -499,8 +483,8 @@
             width: 100%;
             box-sizing: border-box;
             padding: 8px 10px;
-            background: var(--lg-field);
-            border: 1px solid var(--lg-field-border);
+            background: var(--lg-field) !important;
+            border: 1px solid var(--lg-field-border) !important;
             box-shadow: inset 0 1px 3px rgba(0,0,0,.06), inset 0 1px 0 var(--lg-highlight);
             border-radius: 12px;
             font-size: 13px;
