@@ -4705,8 +4705,8 @@ async function ttXcLogin(u, S, updateNick) {
   if (!user.userId && user.userInfo) user = user.userInfo;
   if (!user.userId && user.user) user = user.user;
   S.userId = user.userId || "";
-  S.token = user.token || user.accessToken || "";
-  S.chargeLevel = user.chargeLevel || {};
+  S.token = user.token || user.accessToken || data.token || "";
+  S.chargeLevel = user.chargeLevel || data.chargeLevel || {};
   S.carbon = Math.max(0, ttSafeInt(S.chargeLevel.carbonNum));
   S.seedBag = null;
   S.newbieList = user.newbieList;
