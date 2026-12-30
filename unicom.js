@@ -1,5 +1,3 @@
-// 中国联通 Loon 版 v1.0.0（移植自 Python v1.2.1）
-// 账号：插件设置填 Token#AppId，多账号 & 分隔；或开「获取Cookie」打开联通 App 自动抓取
 const CFG = {
   enable_sign:true, enable_ttxc:true,
   enable_market:true, enable_security:true, enable_ltyp:true,
@@ -33,9 +31,7 @@ function bytesHex(a){return Array.from(a).map(b=>b.toString(16).padStart(2,'0'))
 const B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 function b64encodeBytes(a){let o='';for(let i=0;i<a.length;i+=3){const x=a[i],y=i+1<a.length?a[i+1]:0,z=i+2<a.length?a[i+2]:0;o+=B64[x>>2]+B64[((x&3)<<4)|(y>>4)]+(i+1<a.length?B64[((y&15)<<2)|(z>>6)]:'=')+(i+2<a.length?B64[z&63]:'=');}return o;}
 function b64decodeBytes(s){s=String(s).replace(/[^A-Za-z0-9+/=]/g,'');const a=[];for(let i=0;i<s.length;i+=4){const v=[0,1,2,3].map(j=>B64.indexOf(s[i+j]));a.push((v[0]<<2)|(v[1]>>4));if(s[i+2]!=='=')a.push(((v[1]&15)<<4)|(v[2]>>2));if(s[i+3]!=='=')a.push(((v[2]&3)<<6)|v[3]);}return new Uint8Array(a);}
-const b64encode = s => b64encodeBytes(utf8Bytes(s));
-const b64decode = s => bytesUtf8(b64decodeBytes(s));
-// MD5
+
 function md5(input){
   const bytes = typeof input==='string'?utf8Bytes(input):input;
   const S=[7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
@@ -59,7 +55,6 @@ function md5(input){
   [a0,b0,c0,d0].forEach((v,i)=>od.setUint32(i*4,v,true));
   return bytesHex(out);
 }
-// SHA256
 function sha256bytes(input){
   const bytes=typeof input==='string'?utf8Bytes(input):input;
   const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
@@ -92,7 +87,6 @@ function hmacSha256hex(key,msg){
   const ih=sha256bytes(inner);const outer=new Uint8Array(96);outer.set(op);outer.set(ih,64);
   return bytesHex(sha256bytes(outer));
 }
-// AES via Loon $crypto (Build>=988)
 function aesKeyBytes(key){return typeof key==='string'?( /^[0-9a-fA-F]+$/.test(key)&&key.length%2===0&&[32,48,64].includes(key.length)?hexBytes(key):utf8Bytes(key)):key;}
 function aesCbcEncrypt(key,iv,plain){
   const r=$crypto.aes.encrypt(utf8Bytes(plain),{mode:'cbc',key:aesKeyBytes(key),iv:typeof iv==='string'?utf8Bytes(iv):iv,padding:'pkcs7'});
@@ -105,41 +99,7 @@ function aesCbcDecrypt(key,iv,cipher){
   const ivb=typeof iv==='string'?( /^[0-9a-fA-F]{32}$/.test(iv)?hexBytes(iv):utf8Bytes(iv)):iv;
   return bytesUtf8($crypto.aes.decrypt(data,{mode:'cbc',key:aesKeyBytes(key),iv:ivb,padding:'pkcs7'}));
 }
-function aesEcbEncrypt(key,plain){
-  const r=$crypto.aes.encrypt(utf8Bytes(plain),{mode:'ecb',key:aesKeyBytes(key),padding:'pkcs7'});
-  return b64encodeBytes(r.ciphertext);
-}
-function aesEcbDecrypt(key,cipher){
-  return bytesUtf8($crypto.aes.decrypt(b64decodeBytes(cipher),{mode:'ecb',key:aesKeyBytes(key),padding:'pkcs7'}));
-}
-// RSA PKCS1 v1.5
-function rsaEncrypt(pem,text){
-  const der=b64decodeBytes(String(pem).replace(/-----[^-]+-----/g,''));
-  // parse SubjectPublicKeyInfo: find BIT STRING containing RSAPublicKey SEQ of two INTEGERs
-  let i=0;
-  const readLen=()=>{let l=der[i++];if(l&0x80){const n=l&0x7f;l=0;for(let j=0;j<n;j++)l=(l<<8)|der[i++];}return l;};
-  const readInt=()=>{i++;const l=readLen();let v=0n;for(let j=0;j<l;j++)v=(v<<8n)|BigInt(der[i+j]);i+=l;return v;};
-  // outer SEQ
-  i++;readLen();
-  // alg SEQ skip
-  i++;const al=readLen();i+=al;
-  // BIT STRING
-  i++;readLen();i++; // unused bits
-  i++;readLen(); // inner SEQ
-  const n=readInt(),e=readInt();
-  const k=Math.ceil(n.toString(16).length/2);
-  const msg=utf8Bytes(text);const psLen=k-msg.length-3;
-  const em=new Uint8Array(k);em[1]=2;
-  for(let j=0;j<psLen;j++){let r=0;while(!r)r=Math.floor(Math.random()*256);em[2+j]=r;}
-  em[2+psLen]=0;em.set(msg,3+psLen);
-  let m=0n;for(const b of em)m=(m<<8n)|BigInt(b);
-  let c=1n,base=m% n,exp=e;
-  while(exp>0n){if(exp&1n)c=c*base%n;base=base*base%n;exp>>=1n;}
-  const out=new Uint8Array(k);let v=c;
-  for(let j=k-1;j>=0;j--){out[j]=Number(v&255n);v>>=8n;}
-  return b64encodeBytes(out);
-}
-// HTTP
+
 function req(method,url,headers,body){
   return new Promise(resolve=>{
     const opts={url,headers:headers||{},timeout:20000,'auto-redirect':false,'auto-cookie':false};
@@ -153,56 +113,15 @@ function req(method,url,headers,body){
     });
   });
 }
-// ===== part-core.js =====
-// ============================================================
-// part-core.js —— 中国联通脚本核心移植（登录 / 资产查询 / 首页签到）
-// 源: ~/workspace/user/files/1.py 行 100-245 常量、行 344-1181
-//     (UserService.__init__/init_account/ensure_login/onLine/queryRemain/
-//      gettaskip/sign_* 全部/抢券 sign_grabCoupon+sign_grab_execute)
-// 注: 源 sign_task_main 编排在行 7413，不在指定行段内，未读；
-//     signTaskMain 按行段内组件的自然顺序组装:
-//     话费红包(运行前) -> 连续签到 -> 任务列表 -> 月签礼 -> 抢券 -> 话费红包(运行后)
-//
-// 主文件需提供的全局（本文件不重复定义）:
-//   log(msg), sleep(ms), form(obj), qs(obj), md5, sha256hex,
-//   aesEcbEncrypt/aesCbcEncrypt/aesCbcDecrypt, rsaEncrypt(pubKeyPem,text)->base64,
-//   CFG, maskPhone(p)
-//   req(method,url,headers,body) -> Promise<{status,headers,body,text,json}>
-//     本文件对 json 做兼容: 函数则调用、对象直接用、缺失则解析 text/body。
-//     headers 兼容普通对象（键大小写不敏感读取 set-cookie，值为 string 或 array）。
-//   aesCbcDecrypt 约定（合并时请按此实现或改 coreDecodeOnlinePhone 一处）:
-//     aesCbcDecrypt(keyHex, ivHex, cipherHex) -> 明文 utf8 字符串（PKCS7 去填充）
-//   rsaEncrypt 约定: PKCS#1 v1.5 填充，返回 base64（源 rsa_encrypt 用法）。
-//
-// 账号对象 u（约定字段 + 本文件在 u 上附加的字段）:
-//   u.index, u.token(=token_online), u.appId, u.mobile, u.cookies(对象),
-//   u.headers(基础头), u.log(msg)=记录通知日志, u.notifyLogs[]
-//   附加: u.uuid(imei), u.valid, u.loginTokenInvalid, u.loginError,
-//         u.ecs_token/u.t3_token/u.private_token/u.tokenRefresh,
-//         u.cityInfo, u.signInitialAmount
-// CFG 用到的键（均可缺省）:
-//   CFG.enable_sign (默认 true), CFG.sign_config.run_grab_coupon (默认 false),
-//   CFG.runGrabCoupon (同上别名), CFG.grabAmount/CFG.GRAB_AMOUNT (默认 '5'),
-//   CFG.uuid/CFG.chinaUnicomUuid (默认随机), CFG.refreshDeviceId (默认 false)
-// 纯 JS，无 Node 模块。内部符号统一 core 前缀，避免与其它 part 合并冲突。
-// ============================================================
 
-// ---------- 常量（源行 100-245 中与本部分相关者） ----------
 const CORE_ONLINE_URL = "https://loginxx.10010.com/mobileService/onLine.htm";
 const CORE_ONLINE_VERSION = "iphone_c@13.0100";
 const CORE_ONLINE_UA = "ChinaUnicom4.x/13.1 (com.chinaunicom.mobilebusiness; build:14; iOS 16.6.0) Alamofire/4.7.3 unicom{version:iphone_c@13.0100}";
 const CORE_UA = "Dalvik/2.1.0 (Linux; U; Android 12; Mi 10 Pro MIUI/21.11.3);unicom{version:android@11.0802}";
-const CORE_MARKET_UA = CORE_UA;
-const CORE_MARKET_H5_UA = "Mozilla/5.0 (Linux; Android 10; MI 8 Build/QKQ1.190828.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.7499.146 Mobile Safari/537.36; unicom{version:android@11.0802,desmobile:0};devicetype{deviceBrand:Xiaomi,deviceModel:MI 8}";
-const CORE_APP_VERSION = "android@11.0802";
-const CORE_LOGIN_PUB_KEY = "-----BEGIN PUBLIC KEY-----\n" +
-  "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDc+CZK9bBA9IU+gZUOc6FUGu7yO9WpTNB0PzmgFBh96Mg1WrovD1oqZ+eIF4LjvxKXGOdI79JRdve9NPhQo07+uqGQgE4imwNnRx7PFtCRryiIEcUoavuNtuRVoBAm6qdB0SrctgaqGfLgKvZHOnwTjyNqjBUxzMeQlEC2czEMSwIDAQAB\n" +
-  "-----END PUBLIC KEY-----";
-// enc_ 加密手机号解密（源 decode_online_phone，AES-128-CBC，key/iv 为 hex）
+
 const CORE_ENC_PHONE_KEY_HEX = "89a3e9f728b84385b76479d1e6918502";
 const CORE_ENC_PHONE_IV_HEX = "577a14314c6d4760b645694e1aa2580a";
 
-// ---------- 基础工具 ----------
 function coreCfg() { return (typeof CFG !== "undefined" && CFG) || {}; }
 function coreLog(u, msg, notify) {
   if (notify) {
@@ -218,7 +137,6 @@ function coreRandomString(len, chars) {
   return s;
 }
 function coreUuidNoDash() {
-  // 等价源 str(uuid.uuid4()).replace('-','')
   return coreRandomString(32, "0123456789abcdef");
 }
 function coreJson(res) {
@@ -226,7 +144,7 @@ function coreJson(res) {
   try {
     if (typeof res.json === "function") return res.json();
     if (res.json && typeof res.json === "object") return res.json;
-  } catch (e) { /* 落到文本解析 */ }
+  } catch (e) {   }
   const t = res.text != null ? res.text : res.body;
   if (typeof t === "string" && t) { try { return JSON.parse(t); } catch (e) { return null; } }
   if (t && typeof t === "object") return t;
@@ -238,7 +156,6 @@ function coreHeaderGet(headers, name) {
   for (const k in headers) if (k.toLowerCase() === lower) return headers[k];
   return undefined;
 }
-// 把响应 Set-Cookie 合并进 u.cookies（源 requests Session 自动维护 cookie jar）
 function coreAbsorbCookies(u, res) {
   if (!res || !u.cookies) return;
   let sc = coreHeaderGet(res.headers, "set-cookie");
@@ -250,8 +167,6 @@ function coreAbsorbCookies(u, res) {
     if (eq > 0) u.cookies[first.slice(0, eq).trim()] = first.slice(eq + 1).trim();
   }
 }
-// 统一请求：合并 u.headers + u.cookies 生成 Cookie 头（源 UserService.request）
-// opts: {params, headers, data}  data!==undefined 时表单编码发送（{} 发空表单体）
 async function coreReq(u, method, url, opts) {
   opts = opts || {};
   coreInitAccount(u);
@@ -263,8 +178,6 @@ async function coreReq(u, method, url, opts) {
   const headers = {};
   for (const k in (u.headers || {})) headers[k] = u.headers[k];
   if (opts.headers) for (const k in opts.headers) headers[k] = opts.headers[k];
-  // Cookie: u.cookies 为准；调用方显式 Cookie 里的键并入（源实现是整体覆盖，
-  // 会把 queryRemain 的 ecs_token 冲掉，此处改为合并以保留 ecs_token）
   const jar = {};
   for (const k in (u.cookies || {})) jar[k] = u.cookies[k];
   const explicit = coreHeaderGet(headers, "cookie");
@@ -296,7 +209,6 @@ async function coreReq(u, method, url, opts) {
   return res;
 }
 
-// ---------- 账号初始化（源 __init__/init_account/update_session_cookies） ----------
 function coreInitAccount(u) {
   if (u._coreInited) return;
   u._coreInited = true;
@@ -308,7 +220,6 @@ function coreInitAccount(u) {
   if (!u.uuid) {
     u.uuid = (!cfg.refreshDeviceId && (cfg.uuid || cfg.chinaUnicomUuid)) || coreUuidNoDash();
   }
-  // 源 init_account: unicomTokenId/tokenId_cookie 每次构造随机生成并写入 cookie
   const unicomTokenId = coreUuidNoDash();
   if (!u.cookies["TOKENID_COOKIE"])
     u.cookies["TOKENID_COOKIE"] = "chinaunicom-" + coreUuidNoDash().toUpperCase();
@@ -322,33 +233,6 @@ function coreSyncAuthCookies(u) {
   if (u.ecs_token) u.cookies["ecs_token"] = u.ecs_token;
 }
 
-// 源 rsa_encrypt: 明文后拼 6 位随机数字，RSA PKCS1_v1_5 加密后 base64。
-// 账号密码登录在源中已失效（unicom_login 直接返回 False），此函数仅保留备查/他用。
-function coreRsaEncrypt(u, val) {
-  coreLog(u, "正在进行 RSA 加密...");
-  try {
-    let rnd = "";
-    for (let i = 0; i < 6; i++) rnd += String(Math.floor(Math.random() * 10));
-    return rsaEncrypt(CORE_LOGIN_PUB_KEY, String(val) + rnd);
-  } catch (e) {
-    coreLog(u, "RSA加密失败: " + (e && e.message || e));
-    return "";
-  }
-}
-// 源 generate_appid
-function coreGenerateAppId() {
-  const rnd = () => String(Math.floor(Math.random() * 10));
-  return (rnd() + "f" + rnd() + "af" +
-    rnd() + rnd() + "ad" +
-    rnd() + "912d306b5053abf90c7ebbb695887bc" +
-    "870ae0706d573c348539c26c5c0a878641fcc0d3e90acb9be1e6ef858a" +
-    "59af546f3c826988332376b7d18c8ea2398ee3a9c3db947e2471d32a49") + rnd() + rnd();
-}
-
-// ---------- 登录（源 ensure_login/onLine/decode_online_phone） ----------
-// 源 load/save_token_from_cache 读写本地 JSON 文件，Loon 无文件系统：跳过。
-// 主文件应在调用前把持久化缓存（如 $persistentStore）的 token 填入 u.token/u.appId；
-// 登录成功后 u.token 可能被服务端轮换，主文件需自行回写持久化。
 async function ensureLogin(u, maxAttempts) {
   coreInitAccount(u);
   maxAttempts = maxAttempts || 3;
@@ -425,7 +309,6 @@ async function coreOnLine(u) {
 }
 
 function coreResponseSummary(result) {
-  // 源 response_summary 在指定行段外，此为等价兜底：优先取常见错误字段
   if (!result || typeof result !== "object") return String(result || "");
   return String(result.desc || result.msg || result.message || result.errorMsg ||
     JSON.stringify(result).slice(0, 200));
@@ -435,7 +318,6 @@ function coreDecodeOnlinePhone(value) {
   value = String(value || "").trim();
   if (value.toLowerCase().indexOf("enc_") === 0) {
     try {
-      // aesCbcDecrypt(keyHex, ivHex, cipherHex) -> utf8 明文（见文件头约定）
       value = String(aesCbcDecrypt(CORE_ENC_PHONE_KEY_HEX, CORE_ENC_PHONE_IV_HEX,
         value.slice(4)) || "").trim();
     } catch (e) { return ""; }
@@ -443,69 +325,12 @@ function coreDecodeOnlinePhone(value) {
   return (value.length === 11 && /^\d+$/.test(value)) ? value : "";
 }
 
-// 源 get_city_info（本部分未直接用，保留备查）
-async function coreGetCityInfo(u) {
-  try {
-    const res = await coreReq(u, "POST",
-      "https://m.client.10010.com/mobileService/business/get/getCity", { data: {} });
-    const result = coreJson(res) || {};
-    if (result.code === "200" && result.list) { u.cityInfo = result.list; return true; }
-    return false;
-  } catch (e) { return false; }
-}
-
-// ---------- 资产查询（源 queryRemain） ----------
-async function queryRemain(u) {
-  coreInitAccount(u);
-  try {
-    if (!u.ecs_token) {
-      if (!await coreOnLine(u)) {
-        coreLog(u, "❌ 无法获取 ecs_token，跳过查询");
-        return;
-      }
-    }
-    coreLog(u, "==== 资产查询 ====");
-    coreLog(u, "正在查询套餐余量...");
-    const url = "https://m.client.10010.com/servicequerybusiness/balancenew/accountBalancenew.htm";
-    const headers = {
-      "User-Agent": CORE_MARKET_UA,
-      "Cookie": "ecs_token=" + u.ecs_token
-    };
-    const res = await coreReq(u, "GET", url, { headers: headers });
-    if (!res) return;
-    const result = coreJson(res) || {};
-    if (result.code === "0000") {
-      const currentBalance = result.curntbalancecust ? String(result.curntbalancecust) : "0.00";
-      const realTimeFee = result.realfeecust ? String(result.realfeecust) : "0.00";
-      coreLog(u, "💰 [资产-话费] 当前余额: " + currentBalance + "元, 实时话费: " + realTimeFee + "元", true);
-      const pkgList = result.realTimeFeeSpecialFlagThree || [];
-      if (Array.isArray(pkgList) && pkgList.length) {
-        coreLog(u, "    📋 [套餐详情]:", true);
-        for (const item of pkgList) {
-          for (const sub of (item.subItems || [])) {
-            const bill = sub.bill || {};
-            if (Object.keys(bill).length) {
-              coreLog(u, "       - " + (bill.integrateitem || "未知项") + ": " +
-                (bill.realfee || "0.00") + "元", true);
-            }
-          }
-        }
-      }
-    } else {
-      coreLog(u, "套餐余量查询失败: " + (result.desc || result.msg || "未知错误"));
-    }
-  } catch (e) {
-    coreLog(u, "queryRemain 异常: " + (e && e.message || e));
-  }
-}
-
-// ---------- 首页签到 sign_* ----------
 async function coreGetTaskIp(u) {
   const orderId = coreRandomString(32).toUpperCase();
   try {
     await coreReq(u, "POST", "https://m.client.10010.com/taskcallback/topstories/gettaskip",
       { data: { mobile: u.mobile || "", orderId: orderId } });
-  } catch (e) { /* 源实现忽略异常 */ }
+  } catch (e) {   }
   return orderId;
 }
 
@@ -646,7 +471,7 @@ async function coreSignDoTaskFromList(u, task) {
     if (task.url && task.url !== "1" && String(task.url).indexOf("http") === 0) {
       await coreReq(u, "GET", task.url, { headers: { "Referer": "https://img.client.10010.com/" } });
       coreLog(u, "签到区-任务中心: 浏览页面 [" + task.taskName + "]");
-      await sleep(5000 + Math.random() * 2000); // 源 random.uniform(5,7) 秒
+      await sleep(5000 + Math.random() * 2000);
     }
     const orderId = await coreGetTaskIp(u);
     const url = "https://activity.10010.com/sixPalaceGridTurntableLottery/task/completeTask";
@@ -748,10 +573,6 @@ async function coreSignGetMonthSignReward(u, task) {
   }
 }
 
-// ---------- 抢话费券（源 sign_grabCoupon/sign_grab_execute） ----------
-// Loon 适配: 精准等待（源 while 忙等到开抢时刻）跳过——Loon 脚本有运行时长限制，
-// 不做秒级对时等待。未到开抢时间直接 log 跳过（请用 cron 卡点触发）；
-// 已过场次时间则立即按源逻辑冲击 5 次。
 async function coreSignGrabCoupon(u) {
   const cfg = coreCfg();
   const runGrab = (cfg.sign_config && cfg.sign_config.run_grab_coupon) || cfg.runGrabCoupon;
@@ -767,7 +588,7 @@ async function coreSignGrabCoupon(u) {
     if (res) {
       const listRes = coreJson(res) || {};
       if (listRes.status === "0000") {
-        const details = (listRes.data || {}).datails || {}; // 源字段名即 datails（拼写如此）
+        const details = (listRes.data || {}).datails || {};
         const tabItems = details.tabItems || [];
         coreLog(u, "📋 [调试] 共获取到 " + tabItems.length + " 个场次数据");
         for (const tab of tabItems) {
@@ -825,7 +646,6 @@ async function coreSignGrabCoupon(u) {
 }
 
 function coreParseRoundTime(roundTimeStr) {
-  // 源: "HH:MM"(len<=8) 按今天该时刻；否则按 "%Y-%m-%d %H:%M:%S"
   if (!roundTimeStr || roundTimeStr.indexOf(":") < 0) return null;
   let m = /^(\d{1,2}):(\d{2})$/.exec(roundTimeStr.trim());
   if (m) {
@@ -883,31 +703,22 @@ async function coreSignGrabExecute(u, candidate) {
   }
 }
 
-// ---------- 首页签到主流程 ----------
 async function signTaskMain(u) {
   coreInitAccount(u);
   if (coreCfg().enable_sign === false) {
     coreLog(u, "首页签到总开关 enable_sign 关闭，跳过");
     return;
   }
-  await coreSignGetTelephone(u, true, false);   // 运行前话费红包
-  await coreSignGetContinuous(u, false);        // 连续签到（含日签 daySign）
-  await coreSignGetTaskList(u);                 // 任务列表（做任务/领奖励循环）
-  await coreSignMonthSignGift(u, false);        // 月签礼
-  await coreSignGrabCoupon(u);                  // 抢券（默认关；精准等待 Loon 跳过）
-  await coreSignGetTelephone(u, false, false);  // 运行后话费红包（含本次增加）
+  await coreSignGetTelephone(u, true, false);
+  await coreSignGetContinuous(u, false);
+  await coreSignGetTaskList(u);
+  await coreSignMonthSignGift(u, false);
+  await coreSignGrabCoupon(u);
+  await coreSignGetTelephone(u, false, false);
 }
 
-// ===== part-market.js =====
-// part-market.js — 权益超市(market)
-// 移植自 1.py 行 1182-2010（常量/openPlatLineNew/ltzf 入口/领奖记录查询取自同文件相应定义）。
-// 依赖主文件: log, sleep, req, form, qs, md5, hmacSha256hex, CFG, maskPhone
-// 账号 u: u.index, u.token, u.appId, u.mobile, u.cookies, u.log(msg), u.notifyLogs
-
 var MK_MARKET_UA = "Dalvik/2.1.0 (Linux; U; Android 12; Mi 10 Pro MIUI/21.11.3);unicom{version:android@11.0802}";
-var MK_MARKET_H5_UA = "Mozilla/5.0 (Linux; Android 10; MI 8 Build/QKQ1.190828.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.7499.146 Mobile Safari/537.36; unicom{version:android@11.0802,desmobile:0};devicetype{deviceBrand:Xiaomi,deviceModel:MI 8}";
-var MK_APP_VERSION = "android@11.0802";
-// ---------- 通用小工具（mk_ 前缀避免与主文件/其它 part 冲突） ----------
+
 function mk_log(u, msg, notify) {
   if (u && typeof u.log === "function") u.log(msg); else log(msg);
   if (notify && u && u.notifyLogs) u.notifyLogs.push(msg);
@@ -957,7 +768,7 @@ function mk_safeInt(v, dflt) {
   var n = parseInt(String(v == null ? "" : v).trim(), 10);
   return isNaN(n) ? (dflt || 0) : n;
 }
-function mk_summary(data) { // response_summary
+function mk_summary(data) {
   if (!data || typeof data !== "object") return String(data);
   var src = (data.meta && typeof data.meta === "object") ? data.meta : data;
   var msg = src.message || src.msg || src.dsc || src.desc || src.resultMsg || src.rsp_desc;
@@ -975,30 +786,13 @@ function mk_uuid() {
     return v.toString(16);
   });
 }
-function mk_ts17() { // %Y%m%d%H%M%S + 毫秒3位
-  var d = new Date(), p = function (n, l) { return String(n).padStart(l || 2, "0"); };
-  return "" + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + p(d.getHours()) +
-    p(d.getMinutes()) + p(d.getSeconds()) + p(d.getMilliseconds(), 3);
-}
+
 function mk_today() {
   var d = new Date(), p = function (n) { return String(n).padStart(2, "0"); };
   return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
 }
 var MK_B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-function mk_utf8Bytes(str) {
-  var bytes = [], i, c;
-  str = String(str);
-  for (i = 0; i < str.length; i++) {
-    c = str.charCodeAt(i);
-    if (c < 0x80) bytes.push(c);
-    else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
-    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {
-      var cp = 0x10000 + ((c - 0xd800) << 10) + (str.charCodeAt(++i) - 0xdc00);
-      bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
-    } else bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
-  }
-  return bytes;
-}
+
 function mk_b64EncodeBytes(bytes) {
   var out = "", i;
   for (i = 0; i < bytes.length; i += 3) {
@@ -1009,7 +803,7 @@ function mk_b64EncodeBytes(bytes) {
   }
   return out;
 }
-function mk_b64Encode(str) { return mk_b64EncodeBytes(mk_utf8Bytes(str)); }
+
 function mk_b64DecodeToStr(s) {
   s = String(s).replace(/[^A-Za-z0-9+/=]/g, "");
   var bytes = [], i, vals;
@@ -1036,7 +830,7 @@ function mk_b64DecodeToStr(s) {
   }
   return out;
 }
-function mk_hmacB64(key, msg) { // base64(hmac_sha256_digest) via 主文件 hmacSha256hex
+function mk_hmacB64(key, msg) {
   var hex = hmacSha256hex(key, msg), bytes = [];
   for (var i = 0; i < hex.length; i += 2) bytes.push(parseInt(hex.substr(i, 2), 16));
   return mk_b64EncodeBytes(bytes);
@@ -1050,7 +844,6 @@ function mk_parseQuery(url) {
   });
   return out;
 }
-// openPlatLineNew: 用账号 cookie 换 ticket（302 Location 里的 ticket）
 async function mk_openPlatLineNew(u, toUrl) {
   var url = "https://m.client.10010.com/mobileService/openPlatform/openPlatLineNew.htm?" + qs({ to_url: toUrl });
   for (var attempt = 1; attempt <= 3; attempt++) {
@@ -1075,7 +868,6 @@ async function mk_openPlatLineNew(u, toUrl) {
   return null;
 }
 
-// ================= 权益超市 market =================
 function mk_parseJwt(token) {
   try {
     var payload = String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
@@ -1123,7 +915,7 @@ async function mk_marketUserToken(u, ticket) {
   }
   return null;
 }
-async function mk_marketRafflePool(u, userToken) { // 监测高价值奖品放水
+async function mk_marketRafflePool(u, userToken) {
   mk_log(u, "权益超市: 正在查询奖品池...");
   try {
     var queryString = "id=12&timeVerRan=" + Date.now(), jsonBody = "{}";
@@ -1320,7 +1112,6 @@ async function mk_marketPoints(u, userToken, queryOnly) {
     }
   } catch (e) { mk_log(u, "权益超市积分异常: " + (e && e.name || e)); }
 }
-// 领奖/记录: 源脚本无自动领取接口, run_claim 实际只查话费记录（忠实移植）
 async function mk_marketRecords(u, userToken, phoneOnly) {
   mk_log(u, phoneOnly ? "权益超市: 正在查询本月话费抢购记录..." : "权益超市: 正在查询抽奖记录...");
   try {
@@ -1392,17 +1183,6 @@ async function marketTask(u) {
   await mk_marketRecords(u, userToken, false);
   await mk_marketRecords(u, userToken, true);
 }
-// ===== part-cloud.js =====
-// part-cloud.js — 联通云盘(ltyp/成长/电影/海岛/家乡/重复清理) + 王卡(kcard) + 客户日(customer_day)
-// 移植自 1.py 行 2011-3271。依赖主文件接口:
-//   log(msg), sleep(ms), req(method,url,headers,body)->Promise<{status,headers,body,text,json}>,
-//   form(obj), qs(obj), md5(str), sha256hex(str), hmacSha256hex(key,msg),
-//   aesEcbEncrypt/aesCbcEncrypt/aesCbcDecrypt, rsaEncrypt(pubKeyPem,text), CFG, maskPhone(p), b64encode(str)
-// 约定(主文件需与此一致): aesCbcEncrypt(key,iv,plainText)->base64; aesCbcDecrypt(key,iv,base64)->plainText
-//   req 的 body 传字符串(JSON 已 stringify / form() 结果 / multipart 原始串); json 为解析后的对象或 null;
-//   req 不自动跟随重定向(需读 Location 头取 ticket); u.token=ecs_token, u.cookies=Cookie 串(可空)
-// 无法实现: 个人成长季会话密钥交换(RSA-OAEP-SHA256 + AES-GCM)不在接口内 -> 跳过邀请绑定与抽奖签名,其余照常;
-//   代理故障转移(failover_proxy)无对应接口 -> 仅重试。
 
 var CLOUD_MARKET_H5_UA = "Mozilla/5.0 (Linux; Android 10; MI 8 Build/QKQ1.190828.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.7499.146 Mobile Safari/537.36; unicom{version:android@11.0802,desmobile:0};devicetype{deviceBrand:Xiaomi,deviceModel:MI 8}";
 var CLOUD_ONLINE_UA = "ChinaUnicom4.x/13.1 (com.chinaunicom.mobilebusiness; build:14; iOS 16.6.0) Alamofire/4.7.3 unicom{version:iphone_c@13.0100}";
@@ -1412,7 +1192,6 @@ var HOMETOWN_LOTTERY_SECRET = "s8Hf3LqP9xN2vM5bR7tY1wZ4cA6eG0K";
 var HOMETOWN_OPEN_ACTIVITY_ID = "MjU=";
 var HOMETOWN_LOTTERY_ACTIVITY_ID = "Mzg=";
 var ISLAND_ACTIVITY_ID = "NDA=";
-// 内置 1x1 白点 JPEG(服务端不校验图片内容/大小)
 var HOMETOWN_JPEG_B64 =
   "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAP//////////////////////////////////////" +
   "////////////////////////////////////////////////////wgALCAABAAEBAREA/8QA" +
@@ -1442,7 +1221,6 @@ function cloudHeader(headers, name) {
   for (var k in headers) if (String(k).toLowerCase() === lower) return headers[k];
   return "";
 }
-// u.cookies 是对象（主文件维护），发请求前序列化；兼容字符串
 function cloudCookieStr(u, extra) {
   var jar = {}, k;
   var c = u && u.cookies;
@@ -1495,7 +1273,6 @@ function cloudDateStr(d) {
   return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
 }
 
-// openPlatLineNew(源行4437,成长/电影取 ticket 用): 不跟随重定向,从 Location 取 ticket
 async function cloudOpenPlatLineNew(u, toUrl) {
   var url = "https://m.client.10010.com/mobileService/openPlatform/openPlatLineNew.htm?to_url=" + encodeURIComponent(toUrl);
   for (var attempt = 1; attempt <= 3; attempt++) {
@@ -1523,7 +1300,6 @@ async function cloudOpenPlatLineNew(u, toUrl) {
   return null;
 }
 
-// hometown_sign_payload: 排序 k=v 拼接 + &secret=, HMAC-SHA256(secret, raw)
 function cloudSignPayload(payload, secret) {
   secret = secret || cloudCfg("hometownSecret", HOMETOWN_LOTTERY_SECRET);
   var parts = [];
@@ -1542,7 +1318,6 @@ function cloudAesEncrypt(text, key, iv) {
   return aesCbcEncrypt(key, iv || HOMETOWN_AES_IV, String(text));
 }
 
-// ================= 云盘基础 =================
 var CLOUD_URLS = {
   getTicketByNative: "https://m.client.10010.com/edop_ng/getTicketByNative",
   ltypDispatcher: "https://panservice.mail.wo.cn/wohome/dispatcher",
@@ -1790,7 +1565,6 @@ async function cloudCleanDuplicates(u, state) {
   u.log("云盘任务: 云盘重复文件清理完成");
 }
 
-// ================= 个人成长季 =================
 function growthHeaders(g) {
   var stamp = String(Date.now());
   var h = {
@@ -1835,8 +1609,6 @@ async function growthLogin(u, g) {
   var result = res.json || {};
   g.token = (result.RSP && result.RSP.DATA && result.RSP.DATA.token) || "";
   if (!g.token) { u.log("个人成长季: 云盘登录失败 " + cloudSummary(result)); return false; }
-  // 源: /api-user/v2/key/public 取 RSA 公钥 -> OAEP-SHA256 加密随机 AES 密钥 -> /key/exchange
-  //     -> AES-GCM 解会话密钥。接口无 OAEP/GCM,跳过;无 sessionKey 时签名请求(邀请/抽奖)一并跳过。
   g.sessionId = ""; g.sessionKey = "";
   u.log("个人成长季: 会话密钥交换(RSA-OAEP/AES-GCM)接口不支持，跳过邀请绑定与抽奖");
   return true;
@@ -1944,7 +1716,6 @@ async function growthTask(u) {
   }
 }
 
-// ================= 海岛逐浪 =================
 function islandHeaders(token) {
   return {
     "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) LianTongYunPan/6.0.0 (iPhone; iOS 16.6)",
@@ -2078,7 +1849,6 @@ async function islandTask(u, token) {
   }
 }
 
-// ================= 电影活动 =================
 async function movieRequest(u, token, path, payload, key, method) {
   var headers = islandHeaders(token);
   headers["Referer"] = "https://panservice.mail.wo.cn/h5/activitymobile/movieInvitation?activityId=MzQ%3D&touchpoint=300500030001&token=" + token;
@@ -2169,7 +1939,6 @@ async function movieTask(u) {
   }
 }
 
-// ================= 家乡打卡 =================
 function hometownHeaders(token, extra) {
   var h = {
     "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) LianTongYunPan/5.1.0 (iPhone; iOS 16.6)",
@@ -2351,7 +2120,6 @@ async function hometownTask(u, state, token) {
   }
 }
 
-// ================= ltyp 主任务 =================
 async function ltypTask(u) {
   u.log("==== 联通云盘任务 ====");
   await growthTask(u);
@@ -2374,7 +2142,6 @@ async function ltypTask(u) {
   await cloudCleanDuplicates(u, state);
 }
 
-// ================= 王卡十周年 =================
 async function kcardRequest(u, cookie, path, data) {
   var r = await req("POST", "https://kapi.10010.com/kcard-anniversary/10th/lottery/act10684" + path, {
     "Content-Type": "application/x-www-form-urlencoded",
@@ -2415,7 +2182,6 @@ async function kcardTask(u) {
       return Object.keys(jar).map(function (k) { return k + "=" + jar[k]; }).join("; ");
     };
     var target = "https://txwk.10010.com/KCard/wxCommon/goto_direct?state=KCARD_TENTH_ANNIVERSARY_INDEX&channel=st1&ADTAG=st1";
-    // 源 requests Session 自动跟随重定向并保存 Set-Cookie；Loon 需手动跟随+吸收
     try {
       var nextUrl = "https://txwk.10010.com/KCardAuth/redirect?redirectUrl=" + encodeURIComponent(target);
       for (var hop = 0; hop < 6 && nextUrl; hop++) {
@@ -2430,7 +2196,7 @@ async function kcardTask(u) {
         if (!loc || !(rr.status >= 300 && rr.status < 400)) break;
         nextUrl = loc.indexOf("http") === 0 ? loc : "https://txwk.10010.com" + loc;
       }
-    } catch (e) { /* 源脚本忽略此步结果 */ }
+    } catch (e) {   }
     var cookie = jarStr();
     var user = await kcardRequest(u, cookie, "/user");
     if (user === null) return;
@@ -2483,7 +2249,6 @@ async function kcardTask(u) {
   }
 }
 
-// ================= 11月客户日 =================
 function customerDayHeaders(token, path) {
   var headers = {
     "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 unicom{version:iphone_c@13.0100};ltst;OSVersion/16.6",
@@ -2677,32 +2442,8 @@ async function customerDayTask(u) {
   }
 }
 
-// ===== part-security.js =====
-// part-security.js —— 中国联通 Python 脚本 1.py 行 3272-4497 移植（Loon JS）
-// 范围：安全管家 sec_*/securityButlerTask、爱听积分 aiting_query、联通祝福 ltzf_task、openPlatLineNew
-// 主文件提供（勿重复定义）：log, sleep, req, form, qs, md5, sha256hex, hmacSha256hex,
-//   aesEcbEncrypt/aesCbcEncrypt/aesCbcDecrypt, rsaEncrypt, CFG, maskPhone
-// 账号 u：u.index, u.token, u.appId, u.mobile, u.cookies, u.log(msg), u.notifyLogs
-//   本段源代码用 self.ecs_token / self.account_mobile / self.unicomTokenId：
-//   ecs_token 取 u.ecs_token || u.token；手机号取 u.mobile；unicomTokenId 取
-//   u.unicomTokenId || cookies 中的 UNICOM_TOKENID/devicedId || 随机 32 位。
-//
-// 【Loon 缩短等待注明】本段源代码没有 121 秒等待（121 秒在源文件其它段）；
-// 本段最长等待为补领 delay=12s、任务确认 wait 4/5/8s。Loon 有脚本超时限制，
-// 故缩短为：补领 12s→3s、确认等待 4/5/8s→2/3/4s、快照重试间隔 2s→1s、
-// 动作内 2s→1s、签到后领取前 2s→1s。请求 URL/签名/参数不变。
-// 【微信桥接注明】sec_wx_login 依赖 USE_WX_HOST/WX_HOST 本地桥接（/accounts、
-// /wxapp/getPhoneNumber、/wxapp/getCode），Loon 无法实现，整体跳过并 log；
-// 因此 sec_wx_token 恒为空，依赖它的号码标记/宝箱/自动抽奖/H5 跳转均跳过，
-// 其余走联通票据（getTicketByNative→auth/ticket→getTicket）链路，与源代码
-// USE_WX_HOST 未开启时的路径一致。
-// 【忠实移植注明】源 executeAllTasks_sec 只处理 taskName 含“签到”的任务
-// （其余任务 continue 跳过），finishTask_sec 的动作表在当前流程不可达；
-// 本文件仍完整移植动作表各函数，供主文件按需调用/后续放开过滤。
-
 var SECP_UA_APP = "ChinaUnicom4.x/12.3.1 (com.chinaunicom.mobilebusiness; build:77; iOS 16.6.0) Alamofire/4.7.3 unicom{version:iphone_c@12.0301}";
 var SECP_UA_JF = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 unicom{version:iphone_c@12.0301};ltst;OSVersion/16.6";
-// 源 COMMON_CONSTANTS['UA'] 不在本段内，微信头里用此近似（微信链路已跳过，仅占位）
 var SECP_UA_WX = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.0";
 
 function secP_state(u) {
@@ -2756,7 +2497,6 @@ function secP_unquote(v) { try { return decodeURIComponent(v || ""); } catch (e)
 function secP_summary(res) {
   try { return JSON.stringify(res).slice(0, 200); } catch (e) { return String(res); }
 }
-// JSON POST/GET，返回解析后的 json（失败返回 null 并由调用方 log）
 async function secP_json(u, method, url, headers, bodyObj) {
   var body = bodyObj === undefined ? null : JSON.stringify(bodyObj);
   var res = await req(method, url, headers, body);
@@ -2769,7 +2509,6 @@ function secP_updateJea(S, res) {
   return S.jeaId;
 }
 
-// ---------- 票据链路 ----------
 async function secP_getTicketByNative(u, S) {
   for (var attempt = 1; attempt <= 3; attempt++) {
     try {
@@ -2798,7 +2537,6 @@ async function secP_getTicketByNative(u, S) {
       if (S.ticket1) return;
       u.log("安全管家: getTicketByNative_sec 失败 - " + secP_summary(res.json));
     } catch (e) {
-      // 源代码的代理故障转移（UNICOM_PROXY_API/failover_proxy）在 Loon 不适用，跳过
       u.log("安全管家: getTicketByNative_sec 第" + attempt + "次重试 - 异常: " + e);
       await sleep(2000);
     }
@@ -2818,7 +2556,6 @@ async function secP_getAuthToken(u, S) {
 }
 
 function secP_wxHeaders(S) {
-  // 微信桥接已跳过（见文件头），此头仅在 wxToken 存在时才有意义
   var h = {
     "Content-Type": "application/json", "token": S.wxToken, "auth-sa-token": S.wxToken,
     "Authorization": S.wxToken, "clientType": "wxMini", "User-Agent": SECP_UA_WX,
@@ -2855,7 +2592,6 @@ async function secP_getTicketForJF(u, S) {
   } catch (e) { u.log("安全管家: getTicketForJF_sec 异常: " + e); }
 }
 
-// ---------- 积分签名 ----------
 function secP_jfHeaders(S, extra) {
   var h = {
     "ticket": secP_unquote(S.ticket),
@@ -2891,7 +2627,6 @@ async function secP_signatureHeaders(u, S) {
   if (!secret) return {};
   var ts = String(Math.round(Date.now()));
   var nonce = secP_randStr(8);
-  // 源：hmac.new(secretKey_bytes, f"{nonce}{ts}", sha256).hexdigest()
   return {
     "x-request-timestamp": ts, "x-request-nonce": nonce,
     "x-request-signature": hmacSha256hex(secret, nonce + ts)
@@ -2901,7 +2636,6 @@ async function secP_jfHeadersSigned(u, S) {
   return secP_jfHeaders(S, await secP_signatureHeaders(u, S));
 }
 
-// ---------- uca 通用 POST 与各动作 ----------
 async function secP_ucaPost(u, S, url, body, clientType) {
   try {
     var headers = {
@@ -2921,7 +2655,7 @@ async function secP_addToBlacklist(u, S) {
     productId: "91311621853", blacklistSource: 0, operationType: 0, type: 1,
     contents: [{ contentTag: "", content: "13088330789" }]
   });
-  await sleep(1000); // 源 2s，Loon 缩短
+  await sleep(1000);
   await secP_ucaPost(u, S, url, {
     productId: "91311621853", type: 1, operationType: 1,
     contents: [{ contentTag: "疑似诈骗", content: "13088330789", nickname: "", configTime: null }]
@@ -3007,12 +2741,11 @@ async function secP_ojbk(u, S, taskCode) {
   } catch (e) { u.log("安全管家: 活动浏览异常: " + e); }
 }
 async function secP_markPhoneNumber(u, S) {
-  // 源：需 sec_wx_token 且 sec_get_jf_request_id() 成功；微信桥接跳过，故恒跳过
   u.log("联通助理: 号码标记需要微信桥接登录（USE_WX_HOST，Loon 跳过），跳过");
   return false;
 }
 async function secP_h5Jump(u, S, taskName) {
-  if (!S.jfRequestId) return; // 无微信桥接时恒为空，与源一致
+  if (!S.jfRequestId) return;
   var targets = { "添加黑名单": "blackNameList", "号码标记": "search", "查看周报": "weekly", "设置号段拦截": "numSegment" };
   for (var name in targets) {
     if (taskName.indexOf(name) >= 0) {
@@ -3025,14 +2758,12 @@ async function secP_h5Jump(u, S, taskName) {
   }
 }
 async function secP_treasureTask(u, S) {
-  // 源：无 sec_wx_token 直接 return；微信桥接跳过，故恒跳过（宝箱/自动抽奖不执行）
   if (!S.wxToken) {
     u.log("联通助理宝箱: 需要微信桥接登录（USE_WX_HOST，Loon 跳过），跳过");
     return;
   }
 }
 
-// ---------- ai.wo.cn 动作 ----------
 function secP_woAiHeaders(S, useMobile, overrideToken) {
   var uaPc = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36 MicroMessenger/7.0.20.1781(0x6700143B) NetType/WIFI MiniProgramEnv/Windows WindowsWechat/WMPF WindowsWechat(0x63090a13) UnifiedPCWindowsWechat(0xf2541818) XWEB/19201 miniProgram/wx1e83eef922822ee0";
   var uaMobile = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.69(0x1800452f) NetType/WIFI Language/zh_CN miniProgram/wx1e83eef922822ee0";
@@ -3060,7 +2791,6 @@ async function secP_uploadKnowledgeFile(u, S) {
     if (!kid) return false;
     var headers = secP_woAiHeaders(S);
     delete headers["Content-Type"];
-    // 源为 multipart：file=task_upload.txt(内容单空格) + 以下字段；手工拼 multipart
     var boundary = "----WebKitFormBoundary" + secP_randStr(16);
     headers["Content-Type"] = "multipart/form-data; boundary=" + boundary;
     var fields = {
@@ -3100,7 +2830,6 @@ async function secP_sendAiChat(u, S) {
     var headers = secP_woAiHeaders(S, true);
     headers["Accept"] = "text/event-stream";
     headers["Referer"] = "https://ai.wo.cn/wxMini/psychologicalApp/chat?id=1&type=ruole";
-    // 源为 SSE 流式读取至结束；Loon req 返回完整 body，效果等价
     var r = await secP_json(u, "POST", "https://ai.wo.cn/web-tongtong/chat/chatReplyV2", headers, {
       modelKey: "87e622d9e488", message: "帮我推荐1个必吃饭店", deepThink: false,
       webSearch: false, attachments: [], imgSize: 0,
@@ -3123,15 +2852,7 @@ async function secP_getShareKey(u, S, sessionId) {
   } catch (e) { u.log("获取分享key异常：" + e); }
   return "";
 }
-async function secP_viewShareDetail(u, S, key, viewToken) {
-  try {
-    var r = await secP_json(u, "POST", "https://ai.wo.cn/web-tongtong/historyChat/getShareDetail",
-      secP_woAiHeaders(S, true, viewToken), { key: key, pageSize: 10, pageNum: 1 });
-    if (r.json && r.json.code === 0) { u.log("查看分享对话成功"); return true; }
-    u.log("查看分享对话失败：" + ((r.json && r.json.msg) || secP_summary(r.json)));
-  } catch (e) { u.log("查看分享对话异常：" + e); }
-  return false;
-}
+
 async function secP_shareAiChat(u, S, taskCode) {
   try {
     var content = await secP_getChatList(u, S);
@@ -3171,7 +2892,6 @@ async function secP_roleChat(u, S) {
   } catch (e) { u.log("安全管家: 角色助手对话异常: " + e); return false; }
 }
 
-// ---------- 任务列表/领取/补领 ----------
 async function secP_queryTaskList(u, S) {
   var lastError = "";
   for (var attempt = 1; attempt <= 3; attempt++) {
@@ -3237,7 +2957,7 @@ async function secP_taskSnapshot(u, S, code, name) {
   return null;
 }
 async function secP_refreshSnapshot(u, S, code, name, retries, delaySec) {
-  retries = retries || 3; delaySec = delaySec === undefined ? 1 : delaySec; // 源 delay=2s，Loon 缩短
+  retries = retries || 3; delaySec = delaySec === undefined ? 1 : delaySec;
   var latest = null;
   for (var i = 0; i < retries; i++) {
     if (i) await sleep(delaySec * 1000);
@@ -3253,7 +2973,6 @@ function secP_shouldManualFinish(taskName) {
     .some(function (k) { return taskName.indexOf(k) >= 0; });
 }
 function secP_waitSeconds(taskName) {
-  // 源 5/8/4s，Loon 缩短为 3/4/2s（见文件头注明）
   if (["上传知识库文件", "分享AI助手对话", "角色助手对话"].some(function (k) { return taskName.indexOf(k) >= 0; })) return 3;
   if (["添加黑名单", "骚扰拦截设置", "安全分提升", "号段拦截"].some(function (k) { return taskName.indexOf(k) >= 0; })) return 4;
   return 2;
@@ -3353,13 +3072,13 @@ async function secP_executeAllTasks(u, S) {
     for (var t = 0; t < taskList.length; t++) {
       var task = taskList[t];
       var taskName = task.taskName || "", taskCode = task.taskCode || "";
-      if (taskName.indexOf("签到") < 0) continue; // 源代码仅处理签到任务（见文件头）
+      if (taskName.indexOf("签到") < 0) continue;
       var p = secP_parseTask(task);
       u.log(taskName + "：" + p.finish + "/" + p.need + " - " + p.text);
       if (!taskCode || p.need <= 0) { u.log("---------------------"); continue; }
       if (p.finish >= p.need) {
         if (p.text === "待领取") {
-          await sleep(1000); // 源 2s，Loon 缩短
+          await sleep(1000);
           var st0 = await secP_receivePoints(u, S, taskCode, taskName);
           if (st0 === "pending") secP_trackPending(S, taskCode, taskName);
         } else u.log("任务已完成且奖励已领取");
@@ -3434,7 +3153,7 @@ async function secP_getUserInfo(u, S) {
 
 async function secP_recoverPending(u, S, rounds, delaySec, refreshContext) {
   rounds = rounds || 2;
-  delaySec = delaySec === undefined ? 3 : delaySec; // 源 delay=12s，Loon 缩短为 3s
+  delaySec = delaySec === undefined ? 3 : delaySec;
   var codes = Object.keys(S.pending);
   if (!codes.length) return false;
   var recovered = false, lastStatus = {};
@@ -3476,37 +3195,11 @@ async function secP_recoverPending(u, S, rounds, delaySec, refreshContext) {
   return recovered;
 }
 
-async function secP_finalizeShareAiTask(u, S) {
-  // 源 sec_finalize_share_ai_task（分享互看后补领）；主流程未直接调用，保留移植
-  if (!S.shareTaskCode) return false;
-  secP_trackPending(S, S.shareTaskCode, S.shareTaskName);
-  var latest = await secP_refreshSnapshot(u, S, S.shareTaskCode, S.shareTaskName, 5, 1);
-  if (!latest) {
-    await secP_refreshContext(u, S, true);
-    latest = await secP_refreshSnapshot(u, S, S.shareTaskCode, S.shareTaskName, 5, 1);
-  }
-  if (!latest) { u.log("联通助理-分享AI助手对话：互看后未查询到任务状态"); return false; }
-  var p = secP_parseTask(latest);
-  if (p.text === "待领取" || (p.need > 0 && p.finish >= p.need)) {
-    u.log("联通助理-分享AI助手对话：互看完成，尝试领取奖励");
-    var st = await secP_receivePoints(u, S, S.shareTaskCode, S.shareTaskName);
-    if (st === "received" || st === "auto") { await secP_getUserInfo(u, S); return true; }
-    if (st === "pending") {
-      await secP_recoverPending(u, S, 2, 3, true); // 源 delay=6s，Loon 缩短
-      if (!S.pending[S.shareTaskCode]) return true;
-    }
-  }
-  u.log("联通助理-分享AI助手对话：互看后状态 " + p.finish + "/" + p.need + " - " + p.text);
-  return false;
-}
-
-// ---------- 主入口：安全管家 ----------
 async function securityButlerTask(u, isQueryOnly) {
   var S = secP_state(u);
   u.log("==== 联通安全管家 ====");
   if (!secP_ecs(u)) { u.log("安全管家: 缺少 ecs_token，跳过"); return; }
   try {
-    // sec_wx_login：USE_WX_HOST 微信桥接 Loon 无法实现，跳过（见文件头注明）
     u.log("联通助理: 微信桥接（USE_WX_HOST）Loon 跳过，使用联通票据登录");
     S.wxToken = ""; S.xcxOpenid = ""; S.jfRequestId = "";
     if (!S.wxToken) {
@@ -3524,25 +3217,12 @@ async function securityButlerTask(u, isQueryOnly) {
     await secP_getSecretKey(u, S);
     await secP_executeAllTasks(u, S);
     u.log("等待积分到账，等待一会...");
-    await secP_recoverPending(u, S, 2, 3, true); // 源 rounds=2, delay=12s → Loon 3s
+    await secP_recoverPending(u, S, 2, 3, true);
     await sleep(3000);
     await secP_getUserInfo(u, S);
   } catch (e) { u.log("安全管家: 异常: " + e); }
 }
 
-// ---------- 爱听积分查询（aiting_query_integral 等） ----------
-// 依赖爱听业务票据（源 self.aiting_biz_ticket/aiting_pageid/aiting_partners_id/
-// aiting_client_type/aiting_well_url，由本段外流程填充）；u 上无此字段则跳过。
-function secP_aitingState(u) {
-  return {
-    bizTicket: u.aitingBizTicket || u.aiting_biz_ticket || "",
-    pageid: u.aitingPageid || u.aiting_pageid || "s789081246969976832",
-    partnersId: u.aitingPartnersId || u.aiting_partners_id || "1564",
-    clientType: u.aitingClientType || u.aiting_client_type || "aiting_ios",
-    wellUrl: u.aitingWellUrl || u.aiting_well_url || "",
-    secretKey: u.aitingSecretKey || ""
-  };
-}
 function secP_aitingReferer(A) {
   return A.wellUrl || ("https://m.jf.10010.com/ts-mobile/well/" + A.pageid +
     "?partnersId=" + A.partnersId + "&type=02&ticket=" + A.bizTicket);
@@ -3575,104 +3255,13 @@ function secP_aitingHeaders(A, signature) {
 }
 async function secP_aitingHeadersSigned(u, A) {
   var secret = await secP_aitingSecretKey(u, A);
-  if (!secret) return null; // 源 build_signature_headers_aiting 无 secret 返回 {}，aiting_jf_headers 返回 None
+  if (!secret) return null;
   var ts = String(Math.round(Date.now())), nonce = secP_randStr(8);
   return secP_aitingHeaders(A, {
     "x-request-timestamp": ts, "x-request-nonce": nonce,
     "x-request-signature": hmacSha256hex(secret, nonce + ts)
   });
 }
-async function aitingQueryIntegral(u) {
-  var A = secP_aitingState(u);
-  if (!A.bizTicket) { u.log("爱听任务: 缺少爱听业务票据（aiting_biz_ticket，本段外填充），跳过积分查询"); return null; }
-  try {
-    var r = await secP_json(u, "POST",
-      "https://m.jf.10010.com/jf-external-application/jftask/userInfo",
-      secP_aitingHeaders(A), {});
-    if (r.json && r.json.code === "0000") {
-      var data = r.json.data || {};
-      secP_log(u, "爱听任务: 积分概览 - 今日已赚 " + data.todayEarnScore +
-        ", 当前余额 " + data.availableScore, true);
-      return data;
-    }
-    u.log("爱听任务: 积分查询失败 - " + secP_summary(r.json));
-  } catch (e) { u.log("爱听任务: 积分查询异常: " + e); }
-  return null;
-}
-
-// ---------- 联通祝福 / openPlatLineNew ----------
-async function openPlatLineNewSecUnusedSecUnused(u, toUrl) {
-  try {
-    var baseUrl = "https://m.client.10010.com/mobileService/openPlatform/openPlatLineNew.htm";
-    var res = null;
-    for (var attempt = 1; attempt <= 3; attempt++) {
-      try {
-        // 源 allow_redirects=False 取 302 Location；req 封装须不自动跟随重定向，
-        // 若主文件 req 跟随重定向则此处拿不到 ticket（会 log 状态码）。
-        var headers = {};
-        var cookie = typeof u.cookies === "string" ? u.cookies : "";
-        if (cookie) headers["Cookie"] = cookie;
-        res = await req("GET", baseUrl + "?" + qs({ to_url: toUrl }), headers, null);
-        break;
-      } catch (e) {
-        // 源代理故障转移（UNICOM_PROXY_API）在 Loon 不适用，跳过
-        u.log("openPlatLineNew 第" + attempt + "次重试 - 异常: " + e);
-        if (attempt === 3) return null;
-        await sleep(2000);
-      }
-    }
-    if (res && res.status === 302 && secP_header(res, "Location")) {
-      var loc = secP_header(res, "Location");
-      var qm = loc.match(/[?&]ticket=([^&]*)/), tm = loc.match(/[?&]type=([^&]*)/);
-      var ticket = qm ? secP_unquote(qm[1]) : "";
-      if (ticket) return { ticket: ticket, type: tm ? secP_unquote(tm[1]) : "", loc: loc };
-      u.log("openPlatLineNew: 重定向URL中无ticket");
-    } else {
-      u.log("openPlatLineNew: 状态码" + (res && res.status) + " (期望302)");
-    }
-  } catch (e) { u.log("openPlatLineNew 异常: " + e); }
-  return null;
-}
-// ===== part-tt.js =====
-// part-tt.js —— 中国联通 Python 脚本移植（源 1.py 行 4498-5730）
-// 通通乡村 ttxc / 联通爱听 aiting
-//
-// 主文件提供（此处不重复定义）：log, sleep, req, form, qs, md5, sha256hex,
-//   hmacSha256hex, aesEcbEncrypt, aesCbcEncrypt, aesCbcDecrypt, rsaEncrypt,
-//   CFG, maskPhone
-// 账号 u：u.index, u.token, u.appId, u.mobile, u.cookies, u.log(msg), u.notifyLogs
-//
-// 约定假设（主文件需满足，否则对应任务会 log 跳过或失败）：
-//   1. req(method,url,headers,body) 不自动跟随重定向，返回
-//      {status, headers, body, text, json}；headers 含 location / set-cookie 时可读。
-//   2. aesCbcEncrypt(key, iv, plaintext) 做 AES-CBC + PKCS7，返回小写 hex 字符串。
-//      （源 Python: ciphertext.hex() 后再 base64(hex 的 ASCII)）
-//   3. u.cookies 可为对象 {name:value} 或 "k=v; k2=v2" 字符串；本文件维护自己的
-//      cookie jar 并回写 u.cookies（对象时）。
-//
-// 源段外常量/方法（不在 4498-5730 行内）改为 CFG 注入或 u 钩子，缺失时 log 跳过：
-//   CFG.ttxcBaseUrl        TTXC_BASE_URL      （通通乡村接口基址，必填）
-//   CFG.ttxcAppBaseUrl     TTXC_APP_BASE_URL  （ttGame 初始化基址，必填）
-//   CFG.ttxcChannel        TTXC_CHANNEL       （默认 "225"）
-//   CFG.ttxcReferer        TTXC_REFERER       （默认 epay ttGame 页）
-//   CFG.ttxcNewbieSteps    TTXC_NEWBIE_STEPS  （默认按段内出现顺序）
-//   CFG.ttxcHarvestWaitSeconds / CFG.ttxcGarbageWaitSeconds / CFG.ttxcGrowMaxChargePerLand
-//   CFG.woreadKey          WOREAD_KEY         （沃阅读 AES key，爱听必填）
-//   CFG.marketH5Ua         COMMON_CONSTANTS["MARKET_H5_UA"]
-//   CFG.ltnc               环境变量 ltnc（0/1/2，默认 "2"）
-//   CFG.ltncLand           环境变量 ltncLand
-//   u.openPlatLineNew(url) / u.getBizchannelinfo() / u.getEpayAuthinfo(S) /
-//   u.onLine() / u.ecsToken / u.unicomTokenId / u.cityInfo /
-//   u.aitingJfHeaders(S, withSignature) / u.aitingReferer(S) /
-//   u.aitingQueryIntegral(S) / u.woreadEncrypt(payload)
-//   以上钩子存在时优先使用；不存在时用本文件内的等价/近似实现。
-//
-// Loon 长等待缩短（均在日志注明）：
-//   - ttlxj 重试间隔 2s -> 0.5s（仍最多 30 次）
-//   - ttxc 收获等待 -> 最多 1s；垃圾分类等待 -> 最多 3s
-//   - aiting 阅读上报间隔 121s -> 5s（可能影响阅读档数累计，以服务端回查为准）
-
-// ---------- 通用小工具（tt 前缀防冲突） ----------
 
 function ttLog(u, msg, notify) {
   u.log(msg);
@@ -3715,7 +3304,6 @@ function ttToday() {
   return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
 }
 
-// base64 编码 ASCII 字符串（hex 串用），不依赖 btoa
 function ttB64Ascii(str) {
   var chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   var out = "";
@@ -3739,8 +3327,6 @@ function ttSummary(res) {
   if (msg) parts.push(String(msg).slice(0, 120));
   return parts.length ? parts.join(" ") : JSON.stringify(res).slice(0, 160);
 }
-
-// ---------- cookie jar / 请求封装 ----------
 
 function ttNewState(u) {
   var jar = {};
@@ -3791,7 +3377,6 @@ function ttAbsorbCookies(u, S, res) {
   });
 }
 
-// body: 对象 -> JSON；字符串原样；undefined -> 无 body
 async function ttReq(u, S, method, url, headers, body) {
   var h = {};
   var k;
@@ -3844,51 +3429,6 @@ function ttParseQuery(url) {
   });
   return out;
 }
-
-function ttMarketUa() {
-  return (CFG && CFG.marketH5Ua) ||
-    "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 unicom{version:iphone_c@13.0200}";
-}
-
-// openPlatLineNew：源段外方法。优先 u 钩子，否则按爱听段内同名接口实现。
-async function ttOpenPlatLineNew(u, S, targetUrl) {
-  if (typeof u.openPlatLineNew === "function") return await u.openPlatLineNew(targetUrl);
-  var url = "https://m.client.10010.com/mobileService/openPlatform/openPlatLineNew.htm?to_url=" +
-    encodeURIComponent(targetUrl);
-  var res = await ttReq(u, S, "GET", url, { "User-Agent": (typeof CORE_UA !== "undefined" ? CORE_UA : ttMarketUa()) });
-  var loc = ttHeaderGet(res.headers, "location") || "";
-  var params = ttParseQuery(loc);
-  if (!params.ticket) return null;
-  return { ticket: params.ticket, type: params.type || "", loc: loc || targetUrl };
-}
-
-function ttBizChannelInfo(u, S) {
-  if (typeof u.getBizchannelinfo === "function") return u.getBizchannelinfo();
-  if (u.bizchannelinfo) return u.bizchannelinfo;
-  if (CFG && CFG.bizchannelinfo) return CFG.bizchannelinfo;
-  // 源 get_bizchannelinfo() 全字段
-  return JSON.stringify({
-    bizChannelCode: "225", disriBiz: "party", unionSessionId: "",
-    stType: "", stDesmobile: "", source: "", rptId: S.rptId || "",
-    ticket: "",
-    tongdunTokenId: (u.cookies && u.cookies["TOKENID_COOKIE"]) || "",
-    xindunTokenId: (u.cookies && (u.cookies["UNICOM_TOKENID"] || u.cookies["sdkuuid"])) || ""
-  });
-}
-
-function ttEpayAuthInfo(u, S) {
-  if (typeof u.getEpayAuthinfo === "function") return u.getEpayAuthinfo(S);
-  if (CFG && CFG.epayAuthinfo) return CFG.epayAuthinfo;
-  // 源 get_epay_authinfo() 不在移植段内，此为按 auth/check 返回字段的近似拼装
-  return JSON.stringify({
-    mobile: "",
-    sessionId: S.sessionId || "",
-    tokenId: S.tokenId || "",
-    userId: ""
-  });
-}
-
-// ================= 通通乡村 ttxc =================
 
 function ttXcCfg() {
   var c = CFG || {};
@@ -3952,7 +3492,6 @@ async function ttXcPost(u, S, path, payload, opts) {
 }
 
 async function ttXcFinishWoauth(u, S, loginUrl) {
-  // 源 self.request 默认跟随重定向并吸收 cookie 后在最终页取 var token；此处手工跟随
   var res = null, cur = loginUrl, ref = "https://epay.10010.com/";
   for (var hop = 0; hop < 8; hop++) {
     res = await ttReq(u, S, "GET", cur, { "Referer": ref, "User-Agent": TT_H5_UA });
@@ -3993,7 +3532,7 @@ async function ttXcInitTtgame(u, S) {
       data = ttJson(res);
       if (String(data.code) === "0000") return true;
     }
-    if (attempt < 3) await sleep(1000); // 源 2s，Loon 缩短
+    if (attempt < 3) await sleep(1000);
   }
   u.log("通通乡村: 初始化失败[" + data.code + "]: " + (data.msg || ""));
   return false;
@@ -4127,7 +3666,7 @@ async function ttXcHarvestLand(u, S, land, newbie) {
   var landIndex = land.landIndex;
   if (!plantId || !landIndex) return null;
   if (land.status === 2 && S.cfg.harvestWaitMs > 0) {
-    await sleep(S.cfg.harvestWaitMs); // 源 TTXC_HARVEST_WAIT_SECONDS，Loon 最多 1s
+    await sleep(S.cfg.harvestWaitMs);
   }
   var path = newbie ? "/plant/v1/newHarvest" : "/plant/v1/harvest";
   var data = await ttXcPost(u, S, path, { landIndex: landIndex, plantId: plantId });
@@ -4638,13 +4177,8 @@ async function ttxcTask(u, isQueryOnly) {
   }
 }
 
-// ================= 联通爱听 aiting =================
-
 var TT_AITING_UA = "lian tong ai ting/8.0.3 (iPhone; iOS 16.6; Scale/3.00)";
 
-// 源 aiting_get_aes: AES-CBC(key[:16], iv="16-Bytes--String")，
-// 结果为 base64(密文hex 的 ASCII)
-// 主文件 aesCbcEncrypt 返回 base64 密文；源 Python 需要 base64(hex密文ASCII)
 function ttAesHexB64(out) {
   out = String(out || "").trim();
   var hex;
@@ -4719,8 +4253,6 @@ function ttAitingReferer(u, S) {
   return S.wellUrl || "";
 }
 
-// 源 aiting_jf_headers 不在移植段内：优先 u 钩子，否则用 cookie 会话的近似头
-// （withSignature 的签名算法未知，近似头可能被服务端拒绝，以日志为准）
 function ttAitingJfHeaders(u, S, withSignature) {
   if (typeof u.aitingJfHeaders === "function") return u.aitingJfHeaders(S, withSignature);
   var A = { bizTicket: S.bizTicket || "", pageid: S.pageid || "", partnersId: S.partnersId || "1564",
@@ -5052,7 +4584,6 @@ async function ttAitingReadPoints(u, S, taskCode, need) {
     payload.userIndex = ttSafeInt(user.userindex);
     payload.userAccount = user.phone || u.mobile;
     payload.verifyCode = user.verifycode;
-    // 源 woread_encrypt 不在移植段内：优先 u 钩子，否则按 aiting_get_aes 同法近似
     var sign = (typeof u.woreadEncrypt === "function") ?
       u.woreadEncrypt(payload) : ttAitingGetAes(payload, CFG.woreadKey);
     var res = await ttReq(u, S, "POST", base + path, headers, { sign: sign });
@@ -5084,7 +4615,6 @@ async function ttAitingReadPoints(u, S, taskCode, need) {
         var elapsed = Math.floor((Date.now() - S.lastReadSubmissionTime) / 1000);
         var wait = Math.max(0, 121 - elapsed);
         if (wait) {
-          // 源等待至距上次提交 121s，Loon 缩短为最多 5s
           var shortWait = Math.min(wait, 5);
           u.log("爱听任务: 等待" + shortWait + "秒后继续阅读（源需" + wait + "秒，Loon 缩短）");
           await sleep(shortWait * 1000);
@@ -5127,7 +4657,7 @@ async function aitingTask(u, isQueryOnly) {
     return;
   }
   u.log("爱听任务: 登录成功，正在获取任务列表...");
-  try { await ttAitingQueryIntegral(u, S); } catch (e) { /* 源代码吞异常 */ }
+  try { await ttAitingQueryIntegral(u, S); } catch (e) {   }
   var taskList = await ttJfGetTaskDetail(u, S);
   var readNames = [
     "登录并读听看4分钟",
@@ -5213,21 +4743,8 @@ async function aitingTask(u, isQueryOnly) {
     u.log("爱听任务: " + t.taskName + " - " + t.finishCount + "/" + t.needCount +
       " finish=" + t.finish);
   });
-  try { await ttAitingQueryIntegral(u, S); } catch (e) { /* 源代码吞异常 */ }
+  try { await ttAitingQueryIntegral(u, S); } catch (e) {   }
 }
-
-// ===== part-regional.js =====
-// ==== part-regional.js ====
-// 移植自 1.py 行 5731-7426: 沃云手机(wostore) / 区域专区(regional: 新疆/河南/云南/辽宁/安徽) / 联通阅读(woread)
-// 依赖主文件: log, sleep, req, form, qs, md5, aesCbcEncrypt, CFG, maskPhone
-//   req(method,url,headers,body) -> Promise<{status,headers,body,text,json}>
-//   aesCbcEncrypt(key, iv, text) 假设返回 hex 或 base64 密文(且自行 PKCS7 填充); 若主文件签名不同需适配 reg_woreadEncrypt
-// 账号 u: u.index,u.token(ecs_token),u.appId,u.mobile,u.cookies,u.log(msg),u.notifyLogs,u.province,
-//         可选 u.ecs_token/u.t3_token/u.token_online/u.uuid/u.city_info/u.account_mobile
-// 原脚本中不在本行段内的全局常量(WOSTORE_*/YUNNAN_*/XJ_*/AH_*/COMMON_CONSTANTS/globalConfig)
-//   改从 CFG 读取(支持原名或 camelCase, 及 CFG.regional_config/CFG.regional 子对象), 缺失时 log 跳过对应子任务。
-//   沃云活动码按原逻辑可由 gitee ydid.json 刷新(CFG 已配置时不覆盖, 对应原 env 判断)。
-// 安徽超级星期五: 精准等待(忙等到 10:00:00)已跳过并注明, 10 点前直接跳过, 10 点后立即抢。
 
 function reg_cfg() {
   var c = (typeof CFG !== 'undefined' && CFG) || {};
@@ -5289,7 +4806,7 @@ function reg_mask(s) {
 function reg_ua() { return reg_cfg('UA', 'ua') || 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 unicom{version:iphone_c@12.1100}'; }
 function reg_appVersion() { return reg_cfg('APP_VERSION', 'appVersion') || '12.1100'; }
 var REG_B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-function reg_b64encodeStr(s) { // s 为 ASCII 字符串
+function reg_b64encodeStr(s) {
   var out = '';
   for (var i = 0; i < s.length; i += 3) {
     var a = s.charCodeAt(i), b = i + 1 < s.length ? s.charCodeAt(i + 1) : 0, c = i + 2 < s.length ? s.charCodeAt(i + 2) : 0;
@@ -5308,7 +4825,6 @@ function reg_b64ToHex(b64) {
   }
   return bytes.map(function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('');
 }
-// 原 self.openPlatLineNew(to_url): 经 openPlatLineNew.htm 跳转, 从 Location 取 ticket/type
 async function reg_openPlat(u, toUrl) {
   var ecs = reg_ecs(u);
   if (!ecs) return null;
@@ -5328,8 +4844,7 @@ async function reg_openPlat(u, toUrl) {
   } catch (e) { reg_log(u, 'openPlatLineNew 异常 ' + e); return null; }
 }
 
-// ================= 沃云手机 =================
-var reg_wostore = null; // {signCode, activityCodes, loginActivityId, lotteryCodes, loaded}
+var reg_wostore = null;
 function reg_wostoreCfg() {
   if (!reg_wostore) {
     var acts = reg_cfg('WOSTORE_CLOUD_ACTIVITY_CODES', 'wostoreActivityCodes', 'UNICOM_WOSTORE_ACTIVITY_CODES');
@@ -5706,7 +5221,6 @@ async function wostoreCloudTask(u) {
     await reg_wostorePointsSign(u, userToken, cfg.signCode);
     await reg_wostoreTaskList(u, userToken, cfg.activityCodes[i]);
   }
-  // 抽奖: 使用抽奖专用活动码 (先做该活动专属任务, 再查次数抽奖)
   var nbaCode = 'HD2026101300381';
   var lotteryCodes = cfg.lotteryCodes.concat([nbaCode]).filter(function (v, idx, a) { return a.indexOf(v) === idx; });
   for (var j = 0; j < lotteryCodes.length; j++) {
@@ -5742,8 +5256,6 @@ async function wostoreCloudTask(u) {
   await reg_wostoreDeviceStatus(u, cloudToken);
 }
 
-// ================= 区域专区 =================
-// ---- 云南生活 ----
 function reg_ynBase() { return reg_cfg('YUNNAN_LIFE_BASE_URL', 'yunnanBaseUrl') || 'https://wsm.wx.yn10010.com'; }
 function reg_ynHeaders(token, extra) {
   var h = {
@@ -5781,7 +5293,6 @@ async function reg_ynGetTicket(u) {
   var toUrl = reg_cfg('YUNNAN_LIFE_TO_URL', 'yunnanToUrl');
   if (!toUrl) { reg_log(u, '云南生活: 未配置 YUNNAN_LIFE_TO_URL(CFG)，跳过'); return null; }
   try {
-    // 注: 原脚本 params 键为字面量 "amp;s" 等, 忠实保留
     var url = 'https://m.client.10010.com/mobileService/openPlatform/openPlatLineNew.htm?' +
       qs({ to_url: toUrl, 'amp;s': '100000425', 'amp;boothCode': 'YN-QCQYCS245', 'amp;boothAccessMode': '24' });
     var r = await req('GET', url, {
@@ -5880,7 +5391,6 @@ async function reg_ynTask(u, queryOnly) {
   await reg_ynBeanBalance(u, token);
 }
 
-// ---- 新疆专区 ----
 function reg_xjUa() { return reg_cfg('XJ_USER_AGENT', 'xjUserAgent') || reg_ua(); }
 function reg_xjActId() { return reg_cfg('XJ_ACTIVITY_ID', 'xjActivityId') || ''; }
 async function reg_xjGetToken(u, ticket) {
@@ -5988,8 +5498,6 @@ async function reg_xjMain(u) {
   }
 }
 
-// ---- 河南商都 ----
-// 注: 原脚本靠 session cookie 保持登录态; JS 版捕获登录响应 Set-Cookie 并回传, 主文件 req 若自带 cookie 管理亦兼容
 async function reg_shangduSignStatus(u, cookie) {
   try {
     var h = { 'Origin': 'https://app.shangdu.com', 'Referer': 'https://app.shangdu.com/monthlyBenefit/index.html',
@@ -6053,7 +5561,6 @@ async function reg_shangduMain(u) {
   } catch (e) { reg_log(u, '河南商都: 异常 ' + e); }
 }
 
-// ---- 辽宁福利魔方 ----
 async function reg_lnGetSid(u) {
   try {
     var ticketRes = await reg_openPlat(u, 'https://weixin.linktech.hk/lv-web/handHall/autoLogin?actcode=sign');
@@ -6137,7 +5644,6 @@ async function reg_lnTask(u, queryOnly) {
   }
 }
 
-// ---- 安徽超级星期五 ----
 function reg_ahBase() { return reg_cfg('AH_FRIDAY_BASE_URL', 'ahFridayBaseUrl') || ''; }
 function reg_ahAmount() { return reg_cfg('AH_FRIDAY_AMOUNT', 'ahFridayAmount'); }
 async function reg_ahGetEntry(u) {
@@ -6202,7 +5708,7 @@ async function reg_ahSeckill(u, entry, item) {
   var times = reg_safeInt(reg_cfg('AH_FRIDAY_SECKILL_TIMES', 'ahFridaySeckillTimes'), 0);
   var interval = reg_cfg('AH_FRIDAY_INTERVAL', 'ahFridayInterval');
   if (!times) { reg_log(u, '安徽超级星期五: 未配置 AH_FRIDAY_SECKILL_TIMES(CFG)，跳过抢购'); return false; }
-  var intervalMs = Math.round((parseFloat(interval) || 0) * 1000); // 原为秒
+  var intervalMs = Math.round((parseFloat(interval) || 0) * 1000);
   var referer = reg_ahBase() + '/wxopen/hh/activity/superFriday/index?chnlId=app-ty&type=02&ticket=' +
     entry.app_ticket + '&version=' + reg_appVersion() + '&timestamp=' + entry.timestamp +
     '&desmobile=' + entry.mobile + '&num=0&postage=' + entry.postage + '&userNumber=' + entry.mobile;
@@ -6246,7 +5752,7 @@ async function reg_ahTask(u) {
     reg_log(u, '安徽超级星期五: ⏭️ 已被子开关关闭，跳过');
     return;
   }
-  var weekday = (new Date().getDay() + 6) % 7; // 周一=0 … 周五=4, 同 Python weekday()
+  var weekday = (new Date().getDay() + 6) % 7;
   if (weekday !== 4) {
     reg_log(u, '安徽超级星期五: 今天不是周五 (当前周' + (weekday + 1) + ')，跳过');
     return;
@@ -6260,7 +5766,6 @@ async function reg_ahTask(u) {
   var target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 10, 0, 0, 0);
   var waitSeconds = (target - now) / 1000;
   if (waitSeconds > 0) {
-    // 精准等待跳过: 原脚本在 5 分钟内忙等到 10:00:00 再抢, Loon 版不做精准等待
     reg_log(u, '安徽超级星期五: ⏳ 距10:00还有 ' + waitSeconds.toFixed(0) + '秒，精准等待已跳过(注明)，请在10点后运行，跳过抢红包');
     return;
   }
@@ -6269,7 +5774,6 @@ async function reg_ahTask(u) {
 }
 
 async function regionalTask(u) {
-  // 按归属地识别: u.province / u.city_info[].proName / u.provinceName 等
   var names = [];
   if (u.province) names.push(String(u.province));
   if (u.provinceName) names.push(String(u.provinceName));
@@ -6324,18 +5828,15 @@ async function regionalTask(u) {
   }
 }
 
-// ================= 联通阅读 =================
 function reg_woreadEncrypt(u, data) {
   try {
     var dataStr = (data && typeof data === 'object') ? JSON.stringify(data) : String(data);
-    // 原: AES-CBC(key='woreadst^&*12345', iv='16-Bytes--String') PKCS7填充后
-    //     返回 base64( hex(ciphertext) 的 ASCII )
     var out = aesCbcEncrypt('woreadst^&*12345', '16-Bytes--String', dataStr);
     if (!out) return '';
     out = String(out).trim();
     var hex;
     if (/^[0-9a-fA-F]+$/.test(out) && out.length % 2 === 0) hex = out.toLowerCase();
-    else hex = reg_b64ToHex(out); // 主文件返回 base64 密文时转换
+    else hex = reg_b64ToHex(out);
     return reg_b64encodeStr(hex);
   } catch (e) { reg_log(u, 'woread_encrypt error: ' + e); return ''; }
 }
@@ -6484,7 +5985,7 @@ async function reg_woreadReadProcess(u, wr) {
     var resCode = String(res.code || ''), resMsg = String(res.message || '');
     if (resCode === '0000') reg_log(u, '阅读专区: 模拟阅读成功');
     else if (resCode === '9999' || resMsg.indexOf('9999') >= 0 || resMsg.indexOf('不存在阅读记录') >= 0)
-      reg_log(u, '阅读专区: 模拟阅读成功（阅读记录已提交）'); // addReadTime 返回9999不影响实际阅读结果
+      reg_log(u, '阅读专区: 模拟阅读成功（阅读记录已提交）');
     else reg_log(u, '阅读专区: 模拟阅读失败: ' + (resMsg || reg_pretty(res)));
   } catch (e) { reg_log(u, '阅读专区: 模拟阅读异常: ' + e); }
 }
@@ -6519,7 +6020,6 @@ async function woreadTask(u) {
 }
 
 const STORE_KEY='unicom_accounts';
-// 按手机号（无手机号时按 token）去重，只留最后一份（最新 token）
 function dedupeAccounts(list){
   const seen={},out=[];
   for(let i=(list||[]).length-1;i>=0;i--){
@@ -6540,12 +6040,11 @@ function capture(){
   const all=url+' '+JSON.stringify(h)+' '+body;
   const tokenM=all.match(/token_online[=:"\s]+([A-Za-z0-9_\-]{20,})/i)||all.match(/ecs_token[=:"\s]+([A-Za-z0-9_\-]{20,})/i);
   const appM=all.match(/appId[=:"\s]+([A-Za-z0-9_\-]{10,})/i);
-  const phoneM=all.match(/(?:mobile|phone|account)[=:"\s]+(1\d{10})/i);
+  const phoneM=all.match(/(?:desmobiel|desmobile|mobile|phone|account)[=:"\s]+(1\d{10})/i);
   if(!tokenM){$done({});return;}
   let list=loadAccounts();
   let a=(phoneM&&list.find(x=>x.mobile===phoneM[1]))||list.find(x=>x.token===tokenM[1]);
-  const isNew=!a;
-  const oldToken=a?a.token:'';
+
   if(!a){a={};}
   a.token=tokenM[1];
   if(appM)a.appId=appM[1];
@@ -6582,7 +6081,6 @@ async function runAll(){
       log(m){this.notifyLogs.push(String(m));log('账号['+this.index+'] '+m);}};
     try{
       const ok=await ensureLogin(u);
-      // 回写轮换 token
       saved.token=u.token;saved.appId=u.appId||saved.appId;saved.mobile=u.mobile||saved.mobile;
       if(!manual)saveAccounts(accounts);
       if(ok&&u.mobile&&seenMobile[u.mobile]){u.log('与前面账号同号，跳过重复账号');}
