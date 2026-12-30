@@ -2,7 +2,7 @@
 #!desc=中国联通签到+每日任务
 #!author=Miing
 #!date=2026-12-30
-#!version=1.1.1
+#!version=1.1.2
 #!tag=签到,
 #!icon = https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/98/31/a9/9831a9c9-10b2-d431-1b4f-4c7fc4044f1f/AppIcon-0-0-1x_U007epad-0-11-0-85-220.png/512x512bb.jpg
 #!type=normal
@@ -16,9 +16,9 @@ cookieCapture = switch,true,tag=获取Cookie
 
 [Script]
 
-http-request ^https:\/\/(?:m\.client\.10010\.com|loginxx\.10010\.com|img\.client\.10010\.com|activity\.10010\.com)\/ script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/unicom.js?v=1.1.1, timeout=10, tag=获取cookie, requires-body=true, enable={cookieCapture}
+http-request ^https:\/\/(?:m\.client\.10010\.com|loginxx\.10010\.com|img\.client\.10010\.com|activity\.10010\.com)\/ script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/unicom.js?v=1.1.2, timeout=10, tag=获取cookie, requires-body=true, enable={cookieCapture}
 
-cron {cronInput} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/unicom.js?v=1.1.1, timeout=1800, tag=每日签到, enable=true
+cron {cronInput} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/unicom.js?v=1.1.2, timeout=1800, tag=每日签到, enable=true
 
 [Mitm]
 
