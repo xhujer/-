@@ -7214,8 +7214,8 @@ function capture(){
   if(phoneM)a.mobile=phoneM[1];
   list=dedupeAccounts(list.filter(x=>x!==a).concat([a]));
   saveAccounts(list);
-  if((isNew&&a.mobile)||(oldToken&&oldToken!==tokenM[1]&&a.mobile)){
-    const msg=(isNew?'已记录账号 ':'已更新账号 ')+maskPhone(a.mobile)+'（共'+list.length+'个）';
+  if(isNew&&a.mobile){
+    const msg='已记录账号 '+maskPhone(a.mobile)+'（共'+list.length+'个）';
     $notification.post('中国联通',msg,'每天自动签到');
   }
   $done({});
