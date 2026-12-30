@@ -136,7 +136,7 @@
     }
     function signed(method, path, ref) {
       const ts = String(Date.now() + offsetMs), nonce = b64url(randBytes(24));
-      const canonical = "portal-browser-request/v1\n" + method + "\n" + path + "\n" + ts + "\n" + nonce;
+      const canonical = "portal-browser-request/v1\n" + method + "\n" + path.split("?")[0] + "\n" + ts + "\n" + nonce;
       const h = baseHeaders(ref);
       h["x-portal-browser-proof"] = proof;
       h["x-portal-browser-ts"] = ts; h["x-portal-browser-nonce"] = nonce;
@@ -171,6 +171,7 @@
         for (const p of paths) {
           try {
             const h = await api("GET", p, "/me");
+            console.log("积分记录 HTTP " + h.status + " code=" + (h.json ? h.json.code : ""));
             if (h.status !== 200 || !h.json) continue;
             const d = h.json.data || h.json;
             const arr = Array.isArray(d) ? d : (d.items || d.records || d.list || d.history || d.logs || h.json.items || h.json.records);
