@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.12
+// @version      11.0.13
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -300,23 +300,24 @@
         #tm-config {
             --lg-text: #1d1d1f;
             --lg-sub: rgba(60,60,67,.72);
-            --lg-panel: linear-gradient(155deg, rgba(255,255,255,.52), rgba(255,255,255,.34) 45%, rgba(240,246,255,.42));
-            --lg-panel-border: rgba(255,255,255,.75);
-            --lg-section: rgba(255,255,255,.22);
-            --lg-section-border: rgba(255,255,255,.55);
-            --lg-item: rgba(255,255,255,.36);
-            --lg-item-border: rgba(255,255,255,.65);
-            --lg-field: rgba(255,255,255,.42);
-            --lg-field-border: rgba(255,255,255,.75);
-            --lg-highlight: rgba(255,255,255,.95);
-            --lg-btn-secondary: rgba(255,255,255,.38);
+            --lg-panel: rgba(250,250,252,.66);
+            --lg-rim: linear-gradient(145deg, rgba(255,255,255,.95), rgba(255,255,255,.18) 32%, rgba(255,255,255,.08) 58%, rgba(255,255,255,.55));
+            --lg-section: rgba(255,255,255,.96);
+            --lg-section-border: rgba(17,17,20,.075);
+            --lg-item: rgba(17,17,20,.05);
+            --lg-item-border: rgba(17,17,20,.075);
+            --lg-field: rgba(17,17,20,.08);
+            --lg-field-border: rgba(17,17,20,.075);
+            --lg-highlight: rgba(255,255,255,.9);
+            --lg-btn-secondary: rgba(17,17,20,.05);
+            position: relative;
             background: var(--lg-panel);
-            -webkit-backdrop-filter: blur(20px) saturate(190%);
-            backdrop-filter: blur(20px) saturate(190%);
-            border: 1px solid var(--lg-panel-border);
+            -webkit-backdrop-filter: blur(18px) saturate(180%) brightness(1.03);
+            backdrop-filter: blur(18px) saturate(180%) brightness(1.03);
+            border: 1px solid transparent;
             padding: 22px 22px 14px;
             border-radius: 38px;
-            box-shadow: 0 30px 80px rgba(0,0,0,.30), 0 8px 28px rgba(0,0,0,.16), 0 0 0 0.5px rgba(255,255,255,.35), inset 0 1.5px 0 var(--lg-highlight), inset 0 12px 24px -12px rgba(255,255,255,.55), inset 0 -1px 0 rgba(255,255,255,.45), inset 1px 0 0 rgba(255,255,255,.5), inset -1px 0 0 rgba(255,255,255,.5);
+            box-shadow: 0 10px 34px rgba(20,20,28,.13), 0 2px 8px rgba(20,20,28,.07), inset 0 1px 0 rgba(255,255,255,.9), inset 0 -1px 0 rgba(255,255,255,.35), inset 1px 0 0 rgba(255,255,255,.45), inset -1px 0 0 rgba(255,255,255,.45);
             width: 430px;
             max-width: 92vw;
             max-height: 82vh;
@@ -327,6 +328,20 @@
             animation: tm-glass-in .35s cubic-bezier(.22,1.2,.36,1);
         }
 
+        #tm-config::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            padding: 1px;
+            background: var(--lg-rim);
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            mask-composite: exclude;
+            pointer-events: none;
+        }
+
         @keyframes tm-glass-in {
             from { opacity: 0; transform: translateY(18px) scale(.97); }
             to { opacity: 1; transform: translateY(0) scale(1); }
@@ -335,17 +350,19 @@
         .dark-mode #tm-config {
             --lg-text: #fff;
             --lg-sub: rgba(235,235,245,.68);
-            --lg-panel: linear-gradient(155deg, rgba(72,72,80,.52), rgba(32,32,38,.40) 55%, rgba(44,48,64,.46));
-            --lg-panel-border: rgba(255,255,255,.79);
-            --lg-section: rgba(255,255,255,.07);
-            --lg-section-border: rgba(255,255,255,.12);
+            --lg-panel: rgba(26,26,30,.62);
+            --lg-rim: linear-gradient(145deg, rgba(255,255,255,.42), rgba(255,255,255,.10) 32%, rgba(255,255,255,.04) 58%, rgba(255,255,255,.28));
+            --lg-section: rgba(28,28,32,.92);
+            --lg-section-border: rgba(255,255,255,.10);
             --lg-item: rgba(255,255,255,.10);
-            --lg-item-border: rgba(255,255,255,.15);
-            --lg-field: rgba(0,0,0,.28);
-            --lg-field-border: rgba(255,255,255,.18);
-            --lg-highlight: rgba(255,255,255,.45);
-            --lg-btn-secondary: rgba(255,255,255,.14);
-            box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 8px 28px rgba(0,0,0,.35), 0 0 0 0.5px rgba(255,255,255,.18), inset 0 1.5px 0 var(--lg-highlight), inset 0 12px 24px -12px rgba(255,255,255,.22), inset 0 -1px 0 rgba(255,255,255,.14), inset 1px 0 0 rgba(255,255,255,.16), inset -1px 0 0 rgba(255,255,255,.16);
+            --lg-item-border: rgba(255,255,255,.10);
+            --lg-field: rgba(255,255,255,.12);
+            --lg-field-border: rgba(255,255,255,.10);
+            --lg-highlight: rgba(255,255,255,.20);
+            --lg-btn-secondary: rgba(255,255,255,.10);
+            -webkit-backdrop-filter: blur(18px) saturate(150%) brightness(1.12);
+            backdrop-filter: blur(18px) saturate(150%) brightness(1.12);
+            box-shadow: 0 14px 40px rgba(0,0,0,.52), inset 0 1px 0 rgba(255,255,255,.20), inset 0 -1px 0 rgba(255,255,255,.08), inset 1px 0 0 rgba(255,255,255,.10), inset -1px 0 0 rgba(255,255,255,.10);
         }
 
 
@@ -361,12 +378,9 @@
 
         .tm-settings-section {
             background: var(--lg-section);
-            -webkit-backdrop-filter: blur(8px) saturate(180%);
-            backdrop-filter: blur(8px) saturate(180%);
             border: 1px solid var(--lg-section-border);
-            box-shadow: inset 0 1px 0 var(--lg-highlight), inset 0 -1px 0 rgba(255,255,255,.25), 0 4px 18px rgba(0,0,0,.06);
             padding: 14px;
-            border-radius: 22px;
+            border-radius: 26px;
             margin-bottom: 12px;
         }
 
@@ -394,7 +408,7 @@
             min-height: 32px;
             border-radius: 16px;
             border: 1px solid var(--lg-item-border);
-            box-shadow: inset 0 1px 0 var(--lg-highlight), inset 0 -1px 0 rgba(255,255,255,.3), 0 2px 10px rgba(0,0,0,.05);
+            box-shadow: inset 0 1px 0 var(--lg-highlight);
             gap: 10px;
         }
 
@@ -408,11 +422,6 @@
             font-weight: 500;
             color: var(--lg-text);
             white-space: nowrap;
-            text-shadow: 0 1px 2px rgba(255,255,255,.45);
-        }
-
-        .dark-mode .tm-setting-item label {
-            text-shadow: 0 1px 2px rgba(0,0,0,.45);
         }
 
         .tm-setting-item input[type="number"] {
