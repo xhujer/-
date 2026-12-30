@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.23
+// @version      11.0.24
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -645,6 +645,22 @@
         .tm-pager-tabs.tm-pager-live .tm-pager-thumb::before,
         .tm-pager-tabs.tm-pager-live .tm-pager-thumb::after {
             opacity: 1;
+        }
+
+        .tm-pager-tabs.tm-pager-live .tm-pager-thumb {
+            z-index: 3;
+        }
+
+        .tm-pager-tabs.tm-pager-live.tm-pager-refract .tm-pager-thumb {
+            background: linear-gradient(155deg, rgba(255,255,255,.06), rgba(255,255,255,0) 45%, rgba(255,255,255,.03));
+            box-shadow: 0 16px 38px rgba(20,20,28,.22), 0 0 0 1px rgba(0,0,0,.08), inset 0 1.5px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.55), inset 1px 0 0 rgba(255,255,255,.60), inset -1px 0 0 rgba(255,255,255,.60);
+            -webkit-backdrop-filter: blur(1.5px) saturate(190%) brightness(1.14) contrast(1.03);
+            backdrop-filter: url(#tm-lens-refraction) blur(.4px) saturate(160%) brightness(1.02) contrast(1.02);
+        }
+
+        .dark-mode .tm-pager-tabs.tm-pager-live.tm-pager-refract .tm-pager-thumb {
+            background: linear-gradient(155deg, rgba(255,255,255,.14), rgba(255,255,255,.03) 45%, rgba(255,255,255,.08));
+            backdrop-filter: url(#tm-lens-refraction) blur(.4px) saturate(150%) brightness(1.12) contrast(1.03);
         }
 
 
@@ -2032,6 +2048,79 @@
         const pagerPages = Array.from(document.querySelectorAll('.tm-pager-page'));
         const pagerTabs = Array.from(document.querySelectorAll('.tm-pager-tab'));
         const pagerTabsBar = document.getElementById('tm-pager-tabs');
+        const setupLensRefraction = () => {
+            const ua = navigator.userAgent || '';
+            const isChromium = /Chrome\/|Chromium\/|Edg\/|OPR\//.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
+            if (!isChromium || !window.CSS?.supports?.('backdrop-filter', 'url("#tm-lens-refraction") blur(1px)'))
+                return;
+            const thumb = pagerTabsBar.querySelector('.tm-pager-thumb');
+            if (!thumb)
+                return;
+            const svgNS = 'http://www.w3.org/2000/svg';
+            const svg = document.createElementNS(svgNS, 'svg');
+            svg.setAttribute('width', '0');
+            svg.setAttribute('height', '0');
+            svg.setAttribute('aria-hidden', 'true');
+            svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+            pagerTabsBar.appendChild(svg);
+            let lastWidth = 0;
+            let lastHeight = 0;
+            const buildFilter = () => {
+                const width = Math.round(thumb.offsetWidth);
+                const height = Math.round(thumb.offsetHeight);
+                if (!width || !height || (width === lastWidth && height === lastHeight))
+                    return;
+                lastWidth = width;
+                lastHeight = height;
+                const baseScale = 36;
+                const canvas = document.createElement('canvas');
+                canvas.width = width * 2;
+                canvas.height = height * 2;
+                const context = canvas.getContext('2d');
+                const image = context.createImageData(canvas.width, canvas.height);
+                for (let y = 0; y < canvas.height; y++) {
+                    for (let x = 0; x < canvas.width; x++) {
+                        const u = (x + 0.5) / canvas.width * 2 - 1;
+                        const v = (y + 0.5) / canvas.height * 2 - 1;
+                        const radius = Math.min(1, Math.pow(Math.pow(Math.abs(u), 4) + Math.pow(Math.abs(v), 4), 0.25));
+                        const bend = 0.30 + 0.70 * Math.pow(radius, 3);
+                        const offsetX = u * width * 0.12 * bend;
+                        const offsetY = v * height * 0.18 * bend;
+                        const index = (y * canvas.width + x) * 4;
+                        image.data[index] = Math.max(0, Math.min(255, Math.round(255 * (0.5 - offsetX / baseScale))));
+                        image.data[index + 1] = Math.max(0, Math.min(255, Math.round(255 * (0.5 - offsetY / baseScale))));
+                        image.data[index + 2] = 128;
+                        image.data[index + 3] = 255;
+                    }
+                }
+                context.putImageData(image, 0, 0);
+                const mapUrl = canvas.toDataURL();
+                svg.innerHTML = `<filter id="tm-lens-refraction" x="-30%" y="-80%" width="160%" height="260%" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">`
+                    + `<feImage href="${mapUrl}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="none" result="map"/>`
+                    + '<feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1" result="red"/>'
+                    + '<feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1" result="green"/>'
+                    + '<feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 1" result="blue"/>'
+                    + '<feDisplacementMap in="red" in2="map" scale="38" xChannelSelector="R" yChannelSelector="G" result="redDisp"/>'
+                    + '<feDisplacementMap in="green" in2="map" scale="36" xChannelSelector="R" yChannelSelector="G" result="greenDisp"/>'
+                    + '<feDisplacementMap in="blue" in2="map" scale="34" xChannelSelector="R" yChannelSelector="G" result="blueDisp"/>'
+                    + '<feComposite in="redDisp" in2="greenDisp" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="rg"/>'
+                    + '<feComposite in="rg" in2="blueDisp" operator="arithmetic" k1="0" k2="1" k3="1" k4="0"/>'
+                    + '</filter>';
+                pagerTabsBar.classList.add('tm-pager-refract');
+            };
+            buildFilter();
+            if (window.ResizeObserver) {
+                const observer = new ResizeObserver(() => {
+                    if (!pagerTabsBar.isConnected) {
+                        observer.disconnect();
+                        return;
+                    }
+                    buildFilter();
+                });
+                observer.observe(pagerTabsBar);
+            }
+        };
+        setupLensRefraction();
         let pagerActiveIndex = 0;
         let pagerProgress = 0;
         let pagerAnimating = false;
