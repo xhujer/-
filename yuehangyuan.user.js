@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.19
+// @version      11.0.20
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -709,7 +709,14 @@
             flex-wrap: nowrap;
             width: 300%;
             height: 100%;
+            transform: translate3d(0, 0, 0);
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+        }
+
+        .tm-pager-track.tm-pager-animating {
             will-change: transform;
+            transition: transform .32s cubic-bezier(.3, 1.15, .4, 1);
         }
 
         .tm-pager-page {
@@ -723,6 +730,9 @@
             overflow-y: auto;
             overflow-x: hidden;
             overscroll-behavior: contain;
+            transform: translateZ(0);
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
             scrollbar-width: none;
             -webkit-overflow-scrolling: touch;
         }
@@ -2032,14 +2042,16 @@
         let pagerDragStartX = 0;
         let pagerDragStartProgress = 0;
         let pagerSuppressClick = false;
-        let pagerSwipe = null;
+        let pagerAnimating = false;
+        let pagerPendingIndex = null;
+        let pagerAnimTimer = 0;
         const setPagerActive = index => {
             pagerActiveIndex = Math.max(0, Math.min(2, index));
             pagerTabs.forEach((tab, tabIndex) => tab.classList.toggle('active', tabIndex === pagerActiveIndex));
         };
         const renderPagerTrack = (progress, animate) => {
             pagerProgress = Math.max(-0.18, Math.min(2.18, progress));
-            pagerTrack.style.transition = animate ? 'transform .48s cubic-bezier(.28,1.25,.36,1)' : 'none';
+            pagerTrack.classList.toggle('tm-pager-animating', !!animate);
             pagerTrack.style.transform = `translate3d(${(-pagerProgress * 100 / 3).toFixed(4)}%, 0, 0)`;
         };
         const updatePagerVisual = (progress, lift) => {
@@ -2067,11 +2079,35 @@
             }, delay);
         };
         const goToPagerPage = index => {
-            setPagerActive(index);
+            const target = Math.max(0, Math.min(2, index));
+            if (pagerAnimating) {
+                pagerPendingIndex = target;
+                return;
+            }
+            if (target === pagerActiveIndex && Math.abs(pagerProgress - target) < 0.001) {
+                settlePagerLens(0);
+                return;
+            }
+            pagerAnimating = true;
+            setPagerActive(target);
             pagerTabsBar.classList.add('tm-pager-live');
             pagerTabsBar.classList.remove('tm-pager-tracking');
-            applyPagerProgress(pagerActiveIndex, 1, true);
-            settlePagerLens(480);
+            void pagerTrack.offsetWidth;
+            applyPagerProgress(target, 1, true);
+            settlePagerLens(320);
+            clearTimeout(pagerAnimTimer);
+            pagerAnimTimer = setTimeout(() => {
+                pagerAnimating = false;
+                pagerTrack.classList.remove('tm-pager-animating');
+                renderPagerTrack(pagerActiveIndex, false);
+                if (pagerPendingIndex !== null && pagerPendingIndex !== pagerActiveIndex) {
+                    const pending = pagerPendingIndex;
+                    pagerPendingIndex = null;
+                    goToPagerPage(pending);
+                } else {
+                    pagerPendingIndex = null;
+                }
+            }, 340);
         };
         pagerTabs.forEach(tab => tab.addEventListener('click', () => {
             if (pagerSuppressClick) {
@@ -2081,6 +2117,8 @@
             goToPagerPage(Number(tab.dataset.page));
         }));
         pagerTabsBar.addEventListener('pointerdown', event => {
+            if (pagerAnimating)
+                return;
             pagerDragging = true;
             pagerDragStartX = event.clientX;
             pagerDragStartProgress = pagerProgress;
@@ -2108,45 +2146,6 @@
         };
         pagerTabsBar.addEventListener('pointerup', endPagerDrag);
         pagerTabsBar.addEventListener('pointercancel', endPagerDrag);
-        pagerViewport.addEventListener('pointerdown', event => {
-            if (event.pointerType === 'mouse' && event.button !== 0)
-                return;
-            pagerSwipe = {
-                id: event.pointerId,
-                startX: event.clientX,
-                startY: event.clientY,
-                startProgress: pagerProgress,
-                locked: false,
-            };
-        });
-        pagerViewport.addEventListener('pointermove', event => {
-            if (!pagerSwipe || event.pointerId !== pagerSwipe.id)
-                return;
-            const dx = event.clientX - pagerSwipe.startX;
-            const dy = event.clientY - pagerSwipe.startY;
-            if (!pagerSwipe.locked) {
-                if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.2)
-                    return;
-                pagerSwipe.locked = true;
-                clearTimeout(pagerLensTimer);
-                pagerTabsBar.classList.add('tm-pager-live', 'tm-pager-tracking');
-                pagerViewport.setPointerCapture?.(event.pointerId);
-            }
-            event.preventDefault();
-            const width = pagerViewport.clientWidth;
-            if (width > 0)
-                applyPagerProgress(pagerSwipe.startProgress - dx / width, 1, false);
-        });
-        const endPagerSwipe = event => {
-            if (!pagerSwipe || event.pointerId !== pagerSwipe.id)
-                return;
-            const wasLocked = pagerSwipe.locked;
-            pagerSwipe = null;
-            if (wasLocked)
-                goToPagerPage(Math.round(Math.max(0, Math.min(2, pagerProgress))));
-        };
-        pagerViewport.addEventListener('pointerup', endPagerSwipe);
-        pagerViewport.addEventListener('pointercancel', endPagerSwipe);
         renderPagerTrack(0, false);
         document.getElementById('tm-save-config').addEventListener('click', saveConfig);
         document.getElementById('tm-close-config').addEventListener('click', () => {
