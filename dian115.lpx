@@ -1,8 +1,9 @@
 #!name=Dian115签到
 #!desc=Dian115每日签到
 #!author=Ming
+#!icon=https://m.dian115.com/icons/apple-touch-icon.png?v=madreel-1
 #!date=2026-12-30
-#!version=1.0.1
+#!version=1.0.2
 #!tag=签到,
 #!type=normal
 
