@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.6
+// @version      11.0.7
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -557,8 +557,8 @@
         console.warn('[样式注入失败]', error);
     }
     const DEFAULT_SETTINGS = {
-        topicsToRead: 5,
-        multiTopicsToRead: 5,
+        topicsToRead: 10,
+        multiTopicsToRead: 10,
         autoRead: true,
         fullRead: false,
         randomOrder: true,
@@ -1702,8 +1702,8 @@
         const postSeconds = readNumberInput('tm-post-interval', 2, 1, 120);
         const autoRead = document.getElementById('tm-auto-read').checked;
         gmSet('globalSettings', {
-            topicsToRead: Math.round(readNumberInput('tm-topics-count', 5, 1, 200)),
-            multiTopicsToRead: Math.round(readNumberInput('tm-multi-topics-count', 5, 1, 200)),
+            topicsToRead: Math.round(readNumberInput('tm-topics-count', 10, 1, 200)),
+            multiTopicsToRead: Math.round(readNumberInput('tm-multi-topics-count', 10, 1, 200)),
             queueFetchPages: Math.round(readNumberInput('tm-queue-pages', 3, 1, 30)),
             autoRead,
             fullRead: autoRead ? document.getElementById('tm-full-read').checked : false,
