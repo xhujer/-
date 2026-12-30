@@ -45,13 +45,10 @@ const APP_PROFILE = {
   device_info: "HBP-AL00"
 };
 
-
 const NATIVE_APP_VERSION = "1.3.398";
 const NATIVE_APP_BUILD = "1142";
 const NATIVE_SHADER_VERSION = "14";
-// 标准 SHA-512 常量（FIPS 180-4），用于 hkey 的标准 HMAC-SHA512
 const NATIVE_STD_K = [0x428a2f98d728ae22n, 0x7137449123ef65cdn, 0xb5c0fbcfec4d3b2fn, 0xe9b5dba58189dbbcn, 0x3956c25bf348b538n, 0x59f111f1b605d019n, 0x923f82a4af194f9bn, 0xab1c5ed5da6d8118n, 0xd807aa98a3030242n, 0x12835b0145706fben, 0x243185be4ee4b28cn, 0x550c7dc3d5ffb4e2n, 0x72be5d74f27b896fn, 0x80deb1fe3b1696b1n, 0x9bdc06a725c71235n, 0xc19bf174cf692694n, 0xe49b69c19ef14ad2n, 0xefbe4786384f25e3n, 0x0fc19dc68b8cd5b5n, 0x240ca1cc77ac9c65n, 0x2de92c6f592b0275n, 0x4a7484aa6ea6e483n, 0x5cb0a9dcbd41fbd4n, 0x76f988da831153b5n, 0x983e5152ee66dfabn, 0xa831c66d2db43210n, 0xb00327c898fb213fn, 0xbf597fc7beef0ee4n, 0xc6e00bf33da88fc2n, 0xd5a79147930aa725n, 0x06ca6351e003826fn, 0x142929670a0e6e70n, 0x27b70a8546d22ffcn, 0x2e1b21385c26c926n, 0x4d2c6dfc5ac42aedn, 0x53380d139d95b3dfn, 0x650a73548baf63den, 0x766a0abb3c77b2a8n, 0x81c2c92e47edaee6n, 0x92722c851482353bn, 0xa2bfe8a14cf10364n, 0xa81a664bbc423001n, 0xc24b8b70d0f89791n, 0xc76c51a30654be30n, 0xd192e819d6ef5218n, 0xd69906245565a910n, 0xf40e35855771202an, 0x106aa07032bbd1b8n, 0x19a4c116b8d2d0c8n, 0x1e376c085141ab53n, 0x2748774cdf8eeb99n, 0x34b0bcb5e19b48a8n, 0x391c0cb3c5c95a63n, 0x4ed8aa4ae3418acbn, 0x5b9cca4f7763e373n, 0x682e6ff3d6b2b8a3n, 0x748f82ee5defb2fcn, 0x78a5636f43172f60n, 0x84c87814a1f0ab72n, 0x8cc702081a6439ecn, 0x90befffa23631e28n, 0xa4506cebde82bde9n, 0xbef9a3f7b2c67915n, 0xc67178f2e372532bn, 0xca273eceea26619cn, 0xd186b8c721c0c207n, 0xeada7dd6cde0eb1en, 0xf57d4f7fee6ed178n, 0x06f067aa72176fban, 0x0a637dc5a2c898a6n, 0x113f9804bef90daen, 0x1b710b35131c471bn, 0x28db77f523047d84n, 0x32caab7b40c72493n, 0x3c9ebe0a15c9bebcn, 0x431d67c49c100d4cn, 0x4cc5d4becb3e42b6n, 0x597f299cfc657e2an, 0x5fcb6fab3ad6faecn, 0x6c44198c4a475817n];
-// 本地 App 原生变体 SHA-512 的常量（_rnd 用）
 const NATIVE_K = [0x428a2f98d728ae22n,
   0x7137449123ef65cdn,
   0xb5c0fbcfec4d3b2fn,
@@ -192,7 +189,6 @@ function nativeStdSHA512(inputBytes) {
   const bits = BigInt(length) * 8n;
   write64BE(padded, size - 16, bits >> 64n);
   write64BE(padded, size - 8, bits & NATIVE_MASK);
-  // standard SHA-512 IV and constants are same as IV above; standard uses standard K and standard rotate functions.
   const state = NATIVE_IV.slice();
   for (let offset = 0; offset < size; offset += 128) {
     const W = new Array(80).fill(0n);
@@ -270,14 +266,11 @@ function nativeCustomHmacSHA512(keyBytes, dataBytes) {
   return nativeCustomSHA512(opad.concat(nativeCustomSHA512(ipad.concat(dataBytes))));
 }
 
-
-
 function nativeHashHex(bytes) {
   let out = "";
   for (let i = 0; i < bytes.length; i += 1) out += (bytes[i] & 0xff).toString(16).padStart(2, "0");
   return out;
 }
-
 
 function nativeEE2(text) {
   const bytes = utf8Bytes(text);
@@ -339,7 +332,6 @@ function nativeNormalizePath(path) {
   return "/" + String(path).split("/").filter(Boolean).join("/") + "/";
 }
 
-
 function signNative(input) {
   const digest = nativeRealHmacSha512(NATIVE_HKEY_KEY, input.path + input.time + input.debugInfo);
   const hash = nativeCustomHmacSHA512(
@@ -374,8 +366,6 @@ function makeLocalAppSignature(account, path, timeSec) {
   };
 }
 
-
-// ===== 报告加密（替代 hkey.qcciii.com mode=report）：gzip(存储块) + AES-128-CBC + RSA PKCS1(v1.5) + base64 =====
 const AES_SBOX = [0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16];
 function aesXtime(a){ return ((a << 1) ^ (a & 0x80 ? 0x1b : 0)) & 0xff; }
 function aesMul(a, b){ let r = 0; while (b) { if (b & 1) r ^= a; a = aesXtime(a); b >>= 1; } return r; }
@@ -600,7 +590,9 @@ function makeWebSignature(path, timeSec, nonce) {
 }
 
 function notify(title, subtitle, content) {
-  $notification.post(String(title), String(subtitle), String(content == null ? "" : content));
+  const text = String(content == null ? "" : content);
+  console.log(String(title) + "\n" + String(subtitle) + (text ? "\n" + text : ""));
+  $notification.post(String(title), String(subtitle), text);
 }
 
 function md5(input) {
@@ -861,13 +853,17 @@ function loadAccounts() {
               toText(item && item.heyboxId) || decodePkeyUserId(cookie);
             if (!cookie || !heyboxId) return null;
             return {
-              heyboxId,
+              heyboxId: String(heyboxId),
               cookie,
               imei: makeImei(cookie),
-              updatedAt: Number(item.updatedAt) || 0
+              updatedAt: Number(item.updatedAt) || 0,
+              notified: item.notified === true
             };
           })
           .filter(Boolean)
+          .sort((a, b) => b.updatedAt - a.updatedAt)
+          .filter((item, index, list) =>
+            list.findIndex((x) => x.heyboxId === item.heyboxId) === index)
       : [];
   } catch (_) {
     return [];
@@ -894,11 +890,8 @@ async function captureAccount() {
   };
   const index = accounts.findIndex((item) => String(item.heyboxId) === String(heyboxId));
   const previousAccount = index >= 0 ? accounts[index] : null;
-  const previousPkey = previousAccount
-    ? pickCookieValue(previousAccount.cookie, "pkey")
-    : "";
-  const currentPkey = pickCookieValue(cookie, "pkey");
   const shouldNotify = !previousAccount;
+  account.notified = true;
   if (index >= 0) accounts[index] = account;
   else accounts.push(account);
   if (accounts.length > MAX_ACCOUNTS) {
@@ -978,6 +971,7 @@ function httpRequest(method, options) {
   return new Promise((resolve, reject) => {
     const fn = String(method || "GET").toUpperCase() === "POST" ? "post" : "get";
     const request = Object.assign({ timeout: 15000 }, options || {});
+    if (!(request.timeout >= 1000)) request.timeout = 15000;
     $httpClient[fn](request, (error, response, data) => {
       if (error) {
         const host = toText(request.url).match(/^https?:\/\/([^/?#]+)/i);
@@ -1081,7 +1075,7 @@ async function withRetry(action, handler, options) {
             " 第" +
             attempt +
             "次失败：" +
-            String(error.message || error) +
+            sanitize(String(error.message || error)) +
             "（" +
             (backoff / 1000).toFixed(1) +
             "s 后）"
@@ -1095,7 +1089,7 @@ async function withRetry(action, handler, options) {
       "连续" +
       maxAttempts +
       "次失败：" +
-      String((lastError && lastError.message) || lastError)
+      sanitize(String((lastError && lastError.message) || lastError))
   );
 }
 
@@ -1282,7 +1276,6 @@ async function appGet(account, path, extraQuery, baseUrl) {
   if (payload == null) return await webGet(account, path, extraQuery, baseUrl);
   return payload;
 }
-
 
 function buildAppUrl(account, baseUrl, path, signature, extraQuery) {
   return (
@@ -2189,7 +2182,6 @@ async function runAutomation() {
         : "签到未确认";
   const content = details;
   if (typeof globalThis !== "undefined") globalThis.__xhhRunDetail = content;
-  console.log("📌 小黑盒每日签到\n" + subtitle + "\n" + content);
   notify("📌 小黑盒每日签到", subtitle, content);
 }
 
@@ -2198,69 +2190,12 @@ async function main() {
   else await runAutomation();
 }
 
-if (typeof module !== "undefined" && module.exports) {
-  module.exports = {
-    md5,
-    buildAppCookie,
-    decodePkeyUserId,
-    makeImei,
-    encodeQuery,
-    runtimeOptions,
-    unwrapHkeyPayload,
-    extractTaskList,
-    extractFeeds,
-    extractGames,
-    extractComment,
-    buildShareReport,
-    extractTopicId,
-    taskKey,
-    isDailyTask,
-    requestHkey,
-    requestReportData,
-    withRetry,
-    executeSign,
-    signWaitBudget,
-    readSignState,
-    isSignedState,
-    isLoginExpired,
-    isTaskEnabled,
-    parseMaxjia,
-    maxjiaValue,
-    executeGameReviewTask,
-    buildWebCookie,
-    buildWebQuery,
-    webHeaders,
-    webPostForm,
-    webGet,
-    readSignList,
-    isWebHkeyRejected,
-    executeSignWeb,
-    makeLocalAppSignature,
-    signNative,
-    encryptReportLocal,
-    makeWebHkey,
-    makeWebSignature,
-    WEB_VERSION,
-    sanitize,
-    RUN_BUDGET_MS,
-    signDetailText,
-    appGet,
-    postEncryptedForm,
-    loadAccounts,
-    captureAccount,
-    runAccount,
-    runAutomation,
-    fetchSnapshot,
-    executeTask
-  };
-} else {
-  const requestMode = typeof $request !== "undefined";
-  main()
-    .catch((error) => {
-      notify(SCRIPT_NAME, "❌ 脚本异常", String((error && error.stack) || error));
-    })
-    .then(() => {
-      if (requestMode) $done({});
-      else $done();
-    });
-}
+const requestMode = typeof $request !== "undefined";
+main()
+  .catch((error) => {
+    notify(SCRIPT_NAME, "❌ 脚本异常", sanitize(String((error && error.stack) || error)));
+  })
+  .then(() => {
+    if (requestMode) $done({});
+    else $done();
+  });
