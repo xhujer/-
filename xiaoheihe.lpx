@@ -1,0 +1,24 @@
+#!name=小黑盒签到
+#!desc=小黑盒签到+每日任务
+#!author=Miing
+#!date=2026-12-30
+#!version=1.0.0
+#!tag=签到,
+#!icon=https://api.xiaoheihe.cn/favicon.ico
+#!type=normal
+
+[Argument]
+
+cronInput = input,"0 8 * * *",tag=签到时间
+
+cookieCapture = switch,true,tag=获取Cookie
+
+[Script]
+
+http-request ^https:\/\/api\.xiaoheihe\.cn\/.*[?&](?:heybox_id|user_id)= script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/xiaoheihe.js?v=1.0.0, timeout=20, tag=获取cookie, enable={cookieCapture}
+
+cron {cronInput} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/xiaoheihe.js?v=1.0.0, timeout=600, tag=每日签到, enable=true
+
+[Mitm]
+
+hostname = api.xiaoheihe.cn

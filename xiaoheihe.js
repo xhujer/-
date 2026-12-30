@@ -898,7 +898,7 @@ async function captureAccount() {
     ? pickCookieValue(previousAccount.cookie, "pkey")
     : "";
   const currentPkey = pickCookieValue(cookie, "pkey");
-  const shouldNotify = !previousAccount || previousPkey !== currentPkey;
+  const shouldNotify = !previousAccount;
   if (index >= 0) accounts[index] = account;
   else accounts.push(account);
   if (accounts.length > MAX_ACCOUNTS) {
@@ -948,9 +948,9 @@ function runtimeOptions() {
   const signWait = Number(pick("signWait", 2));
   return {
     dailyTasks: parseSwitch(pick("dailyTasks", 0), true),
-    publishTask: parseSwitch(pick("publishTask", 1), false),
+    publishTask: parseSwitch(pick("publishTask", 1), true),
     signWait: signWait > 0 ? signWait : SIGN_WAIT_DEFAULT_SEC,
-    reviewTask: parseSwitch(pick("reviewTask", 3), false)
+    reviewTask: parseSwitch(pick("reviewTask", 3), true)
   };
 }
 
