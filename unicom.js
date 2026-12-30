@@ -144,8 +144,9 @@ function rsaEncrypt(pem,text){
 function req(method,url,headers,body){
   return new Promise(resolve=>{
     const opts={url,headers:headers||{},timeout:20000,'auto-redirect':false,'auto-cookie':false};
-    if(body!=null&&body!=='')opts.body=body;
-    const fn=String(method).toUpperCase()==='GET'?$httpClient.get:$httpClient.post;
+    if(body!=null)opts.body=body;
+    const m=String(method).toUpperCase();
+    const fn=m==='GET'?$httpClient.get:(m==='HEAD'&&$httpClient.head?$httpClient.head:$httpClient.post);
     fn(opts,(err,resp,data)=>{
       const text=typeof data==='string'?data:'';
       let json=null;try{json=JSON.parse(text);}catch(e){}
@@ -243,9 +244,8 @@ function coreAbsorbCookies(u, res) {
   if (!res || !u.cookies) return;
   let sc = coreHeaderGet(res.headers, "set-cookie");
   if (!sc) return;
-  if (!Array.isArray(sc)) sc = [sc];
+  if (!Array.isArray(sc)) sc = String(sc).split(/,(?=\s*[A-Za-z0-9_\-.]+=[^;,]*?(?:;|$))/);
   for (const line of sc) {
-    // 一条 header 可能被逗号拼接多条 cookie；只取每段首个 k=v，属性段不含裸等号值时跳过
     const first = String(line).split(";")[0];
     const eq = first.indexOf("=");
     if (eq > 0) u.cookies[first.slice(0, eq).trim()] = first.slice(eq + 1).trim();
@@ -952,11 +952,15 @@ function mk_cookieVal(u, name) {
 function mk_withCookie(u, headers, extra) {
   var h = {}, k;
   for (k in headers) h[k] = headers[k];
+  if (!h["User-Agent"] && !h["user-agent"])
+    h["User-Agent"] = (typeof CORE_UA !== "undefined" && CORE_UA) || "Dalvik/2.1.0 (Linux; U; Android 11; MI 8 Build/RKQ1.200826.002);unicom{version:android@11.0802}";
+  if (!h.Accept && !h.accept) h.Accept = "*/*";
   var ck = mk_cookieStr(u);
   if (extra) ck = ck ? ck + "; " + extra : extra;
   if (ck && !h.Cookie && !h.cookie) h.Cookie = ck;
   return h;
 }
+function mk_absorb(u, r) { try { coreAbsorbCookies(u, r); } catch (e) {} }
 function mk_safeInt(v, dflt) {
   var n = parseInt(String(v == null ? "" : v).trim(), 10);
   return isNaN(n) ? (dflt || 0) : n;
@@ -1060,13 +1064,15 @@ async function mk_openPlatLineNew(u, toUrl) {
   for (var attempt = 1; attempt <= 3; attempt++) {
     try {
       var r = await req("GET", url, mk_withCookie(u, {}), null);
+      mk_absorb(u, r);
       if (r && r.status === 302 && mk_header(r, "Location")) {
         var q = mk_parseQuery(mk_header(r, "Location"));
         if (q.ticket) return { ticket: q.ticket, type: q.type || "", loc: mk_header(r, "Location") };
         mk_log(u, "openPlatLineNew: 重定向URL中无ticket");
       } else {
-        mk_log(u, "openPlatLineNew: 状态码" + (r && r.status) + " (期望302)");
+        mk_log(u, "openPlatLineNew: 状态码" + (r && r.status) + " (期望302)" + (r && r.error ? " error=" + r.error : ""));
       }
+      if (attempt < 3 && (!r || !r.status)) { await sleep(2000); continue; }
       return null;
     } catch (e) {
       mk_log(u, "openPlatLineNew 第" + attempt + "次重试 - 异常: " + e);
@@ -1098,6 +1104,7 @@ async function mk_wocareApi(u, apiCode, requestData) {
     var r = await req("POST", "https://wocare.unisk.cn/api/v1/" + apiCode,
       mk_withCookie(u, { "Content-Type": "application/x-www-form-urlencoded" }),
       form(mk_wocareBody(apiCode, requestData)));
+    mk_absorb(u, r);
     var result = mk_json(r);
     if (!result) return null;
     if (result.messageContent) {
@@ -1150,7 +1157,19 @@ async function mk_wocareGetToken(u, ticket) {
       duanlianjieabc: "qAz2m", userNumber: u.mobile
     };
     // 需 req 不跟随重定向才能拿到 302 Location（Python allow_redirects=False）
-    var r = await req("GET", "https://wocare.unisk.cn/mbh/getToken?" + qs(params), mk_withCookie(u, {}), null);
+    // unisk.cn 只发必要 cookie，避免全量 10010 cookie 跨域导致连接被拒(status=0)
+    var wc = [];
+    ["TOKENID_COOKIE", "UNICOM_TOKENID", "sdkuuid"].forEach(function (n) {
+      var v = mk_cookieVal(u, n); if (v) wc.push(n + "=" + v);
+    });
+    var wh = mk_withCookie(u, {}); if (wc.length) wh.Cookie = wc.join("; "); else delete wh.Cookie;
+    var r = await req("GET", "https://wocare.unisk.cn/mbh/getToken?" + qs(params), wh, null);
+    if ((!r || !r.status) && r && r.error) {
+      mk_log(u, "联通祝福: getToken 无响应(" + r.error + ")，无Cookie重试");
+      var wh2 = mk_withCookie(u, {}); delete wh2.Cookie;
+      r = await req("GET", "https://wocare.unisk.cn/mbh/getToken?" + qs(params), wh2, null);
+    }
+    mk_absorb(u, r);
     if (r && r.status === 302) {
       var location = mk_header(r, "Location");
       if (location) {
@@ -1159,7 +1178,7 @@ async function mk_wocareGetToken(u, ticket) {
         if (sid) return await mk_wocareLoginmbh(u, sid);
         mk_log(u, "联通祝福: 没有获取到sid或uuid, Location: " + location);
       } else mk_log(u, "联通祝福: 没有获取到location");
-    } else mk_log(u, "联通祝福: 获取sid失败[" + (r && r.status) + "]");
+    } else mk_log(u, "联通祝福: 获取sid失败[" + (r && r.status) + "]" + (r && r.error ? " error=" + r.error : ""));
   } catch (e) { mk_log(u, "wocare_getToken 异常: " + e); }
   return null;
 }
@@ -1847,6 +1866,30 @@ function cloudHeader(headers, name) {
   for (var k in headers) if (String(k).toLowerCase() === lower) return headers[k];
   return "";
 }
+// u.cookies 是对象（主文件维护），发请求前序列化；兼容字符串
+function cloudCookieStr(u, extra) {
+  var jar = {}, k;
+  var c = u && u.cookies;
+  if (c && typeof c === "object") for (k in c) if (c[k] != null && c[k] !== "") jar[k] = c[k];
+  else if (typeof c === "string" && c) c.split(";").forEach(function (pair) {
+    var i = pair.indexOf("="); if (i > 0) jar[pair.slice(0, i).trim()] = pair.slice(i + 1).trim();
+  });
+  if (extra) for (k in extra) if (extra[k] != null && extra[k] !== "") jar[k] = extra[k];
+  return Object.keys(jar).map(function (k) { return k + "=" + jar[k]; }).join("; ");
+}
+function cloudAbsorbSetCookie(jar, headers) {
+  var sc = cloudHeader(headers, "set-cookie");
+  if (!sc) return;
+  (Array.isArray(sc) ? sc : [sc]).forEach(function (line) {
+    String(line).split(/,(?=\s*[A-Za-z0-9_\-]+=)/).forEach(function (one) {
+      var first = one.split(";")[0], i = first.indexOf("=");
+      if (i > 0) {
+        var name = first.slice(0, i).trim(), value = first.slice(i + 1).trim();
+        if (value) jar[name] = value; else delete jar[name];
+      }
+    });
+  });
+}
 function cloudNotify(u, msg) {
   u.log(msg);
   try { if (Array.isArray(u.notifyLogs)) u.notifyLogs.push(msg); } catch (e) {}
@@ -1881,8 +1924,9 @@ async function cloudOpenPlatLineNew(u, toUrl) {
   var url = "https://m.client.10010.com/mobileService/openPlatform/openPlatLineNew.htm?to_url=" + encodeURIComponent(toUrl);
   for (var attempt = 1; attempt <= 3; attempt++) {
     try {
-      var headers = {};
-      if (u.cookies) headers["Cookie"] = u.cookies;
+      var headers = { "User-Agent": CORE_UA };
+      var cookieStr = cloudCookieStr(u);
+      if (cookieStr) headers["Cookie"] = cookieStr;
       var res = await req("GET", url, headers, null);
       var loc = cloudHeader(res.headers, "Location");
       if (loc) {
@@ -1935,7 +1979,7 @@ var CLOUD_URLS = {
 async function cloudGetTicket(u) {
   for (var attempt = 1; attempt <= 3; attempt++) {
     try {
-      var url = CLOUD_URLS.getTicketByNative + "?appId=edop_unicom_d67b3e30&token=" + encodeURIComponent(u.token || "");
+      var url = CLOUD_URLS.getTicketByNative + "?appId=edop_unicom_d67b3e30&token=" + encodeURIComponent(u.ecs_token || (u.cookies && u.cookies.ecs_token) || "");
       var res = await req("GET", url, {
         "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 unicom{version:iphone_c@12.0301}",
         "Connection": "Keep-Alive", "Accept-Encoding": "gzip"
@@ -2737,7 +2781,7 @@ async function ltypTask(u) {
   await growthTask(u);
   await movieTask(u);
   var state = { userToken: "", uploadedFileCount: 0, hometownUploadedFiles: [] };
-  if (!u.token) {
+  if (!u.ecs_token && !(u.cookies && u.cookies.ecs_token)) {
     u.log("云盘任务: 缺少 ecs_token，跳过。");
     return;
   }
@@ -2773,24 +2817,45 @@ async function kcardRequest(u, cookie, path, data) {
 async function kcardTask(u) {
   u.log("==== 王卡十周年 ====");
   try {
-    var city = String(u.cityCode || cloudCfg("cityCode", "1"));
+    var city = "1";
+    if (Array.isArray(u.cityInfo)) {
+      for (var ci = 0; ci < u.cityInfo.length; ci++)
+        if (u.cityInfo[ci] && u.cityInfo[ci].cityCode) { city = String(u.cityInfo[ci].cityCode); break; }
+    }
+    if (city === "1" && u.cityCode) city = String(u.cityCode);
     var uuid = cloudUuid(u).toUpperCase();
+    var jar = {};
+    cloudCookieStr(u).split("; ").forEach(function (pair) {
+      var i = pair.indexOf("="); if (i > 0) jar[pair.slice(0, i)] = pair.slice(i + 1);
+    });
     var cookies = {
       PvSessionId: cloudDateStr(new Date()) + uuid,
       devicedId: uuid, c_mobile: u.mobile || "", u_account: u.mobile || "",
       c_version: "iphone_c@13.0200", city: "036|" + city + "|90063345|-99",
-      ecs_token: u.token || "", t3_token: u.t3Token || "", login_type: "01"
+      ecs_token: u.ecs_token || "", t3_token: u.t3_token || "", login_type: "01"
     };
-    var cookie = Object.keys(cookies).map(function (k) { return k + "=" + cookies[k]; }).join("; ");
-    if (u.cookies) cookie += "; " + u.cookies;
+    for (var ck in cookies) if (cookies[ck]) jar[ck] = cookies[ck];
+    var jarStr = function () {
+      return Object.keys(jar).map(function (k) { return k + "=" + jar[k]; }).join("; ");
+    };
     var target = "https://txwk.10010.com/KCard/wxCommon/goto_direct?state=KCARD_TENTH_ANNIVERSARY_INDEX&channel=st1&ADTAG=st1";
+    // 源 requests Session 自动跟随重定向并保存 Set-Cookie；Loon 需手动跟随+吸收
     try {
-      await req("GET", "https://txwk.10010.com/KCardAuth/redirect?redirectUrl=" + encodeURIComponent(target), {
-        "Referer": "https://txwk.10010.com/", "Origin": "https://txwk.10010.com",
-        "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 unicom{version:iphone_c@13.0200};ltst;OSVersion/16.6",
-        "Cookie": cookie
-      }, null);
+      var nextUrl = "https://txwk.10010.com/KCardAuth/redirect?redirectUrl=" + encodeURIComponent(target);
+      for (var hop = 0; hop < 6 && nextUrl; hop++) {
+        var rr = await req("GET", nextUrl, {
+          "Referer": "https://txwk.10010.com/", "Origin": "https://txwk.10010.com",
+          "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 unicom{version:iphone_c@13.0200};ltst;OSVersion/16.6",
+          "Accept": "application/json, text/plain, */*",
+          "Cookie": jarStr()
+        }, null);
+        cloudAbsorbSetCookie(jar, rr && rr.headers);
+        var loc = cloudHeader(rr && rr.headers, "Location");
+        if (!loc || !(rr.status >= 300 && rr.status < 400)) break;
+        nextUrl = loc.indexOf("http") === 0 ? loc : "https://txwk.10010.com" + loc;
+      }
     } catch (e) { /* 源脚本忽略此步结果 */ }
+    var cookie = jarStr();
     var user = await kcardRequest(u, cookie, "/user");
     if (user === null) return;
     u.log("王卡周年: 拾光豆 " + (user.leftBean || 0));
@@ -3697,7 +3762,10 @@ async function secP_signIn(u, S, taskCode) {
       headers, { taskCode: taskCode });
     secP_updateJea(S, r.res);
     if (r.json && r.json.code === "0000") return true;
-    u.log("签到失败：" + ((r.json && r.json.msg) || "状态未知"));
+    var signMsg = String((r.json && r.json.msg) || "状态未知");
+    if (/付费用户|成长体系|未开通|未订购/.test(signMsg))
+      u.log("安全管家签到：账号未开通联通助理/安全管家付费成长体系，跳过（非脚本错误）");
+    else u.log("签到失败：" + signMsg);
     return false;
   } catch (e) { u.log("安全管家: 签到异常: " + e); return false; }
 }
@@ -4173,9 +4241,6 @@ function ttAbsorbCookies(u, S, res) {
       }
     });
   });
-  if (u.cookies && typeof u.cookies === "object") {
-    for (var k in S.jar) u.cookies[k] = S.jar[k];
-  }
 }
 
 // body: 对象 -> JSON；字符串原样；undefined -> 无 body
@@ -4185,10 +4250,15 @@ async function ttReq(u, S, method, url, headers, body) {
   if (headers) for (k in headers) h[k] = headers[k];
   var hasCookie = false;
   for (k in h) if (k.toLowerCase() === "cookie") hasCookie = true;
-  if (!hasCookie) {
+  var crossDomain = /woread\.com\.cn/.test(String(url));
+  if (!hasCookie && !crossDomain) {
     var cookie = ttCookieHeader(S);
     if (cookie) h["Cookie"] = cookie;
   }
+  if (crossDomain) for (k in h) if (k.toLowerCase() === "cookie") delete h[k];
+  var hasUa = false;
+  for (k in h) if (k.toLowerCase() === "user-agent") hasUa = true;
+  if (!hasUa) h["User-Agent"] = (typeof CORE_UA !== "undefined" && CORE_UA) || "";
   var payload = body;
   if (body !== undefined && body !== null && typeof body === "object") {
     payload = JSON.stringify(body);
@@ -4237,7 +4307,7 @@ async function ttOpenPlatLineNew(u, S, targetUrl) {
   if (typeof u.openPlatLineNew === "function") return await u.openPlatLineNew(targetUrl);
   var url = "https://m.client.10010.com/mobileService/openPlatform/openPlatLineNew.htm?to_url=" +
     encodeURIComponent(targetUrl);
-  var res = await ttReq(u, S, "GET", url, { "User-Agent": ttMarketUa() });
+  var res = await ttReq(u, S, "GET", url, { "User-Agent": (typeof CORE_UA !== "undefined" ? CORE_UA : ttMarketUa()) });
   var loc = ttHeaderGet(res.headers, "location") || "";
   var params = ttParseQuery(loc);
   if (!params.ticket) return null;
@@ -4248,8 +4318,14 @@ function ttBizChannelInfo(u, S) {
   if (typeof u.getBizchannelinfo === "function") return u.getBizchannelinfo();
   if (u.bizchannelinfo) return u.bizchannelinfo;
   if (CFG && CFG.bizchannelinfo) return CFG.bizchannelinfo;
-  // 源 get_bizchannelinfo() 不在移植段内，此为近似值，主文件可用钩子/CFG 覆盖
-  return JSON.stringify({ bizChannelCode: "225", bizFrom: "225" });
+  // 源 get_bizchannelinfo() 全字段
+  return JSON.stringify({
+    bizChannelCode: "225", disriBiz: "party", unionSessionId: "",
+    stType: "", stDesmobile: "", source: "", rptId: S.rptId || "",
+    ticket: "",
+    tongdunTokenId: (u.cookies && u.cookies["TOKENID_COOKIE"]) || "",
+    xindunTokenId: (u.cookies && (u.cookies["UNICOM_TOKENID"] || u.cookies["sdkuuid"])) || ""
+  });
 }
 
 function ttEpayAuthInfo(u, S) {
@@ -4257,9 +4333,10 @@ function ttEpayAuthInfo(u, S) {
   if (CFG && CFG.epayAuthinfo) return CFG.epayAuthinfo;
   // 源 get_epay_authinfo() 不在移植段内，此为按 auth/check 返回字段的近似拼装
   return JSON.stringify({
+    mobile: "",
     sessionId: S.sessionId || "",
     tokenId: S.tokenId || "",
-    userId: S.epayUserId || ""
+    userId: ""
   });
 }
 
@@ -4336,7 +4413,7 @@ async function ttLxLogin(u, S, loginUrl, depth) {
       }
       u.log("天天领现金: Login跳转后无rptid");
     } else {
-      u.log("天天领现金: Login失败[" + res.status + "]");
+      u.log("天天领现金: Login失败[" + res.status + "]" + (res.error ? " error=" + res.error : "") + " cookies=" + Object.keys(S.jar || {}).join(","));
     }
     return false;
   } catch (e) {
@@ -4431,12 +4508,12 @@ async function ttLxQueryAvailable(u, S) {
 async function ttlxjTask(u, isQueryOnly) {
   u.log("==== 天天领现金 ====");
   var S = ttNewState(u);
-  for (var attempt = 1; attempt <= 30; attempt++) {
+  for (var attempt = 1; attempt <= 2; attempt++) {
     try {
       var ticketRes = await ttOpenPlatLineNew(u, S, "https://epay.10010.com/ci-mps-st-web/ttlxj/");
       if (!ticketRes || !ticketRes.ticket) {
-        if (attempt < 30) {
-          u.log("天天领现金: 获取Ticket失败，正在重试 (" + attempt + "/30)...");
+        if (attempt < 2) {
+          u.log("天天领现金: 获取Ticket失败，正在重试 (" + attempt + "/2)...");
           await sleep(500); // 源 2s，Loon 缩短
           continue;
         }
@@ -4455,16 +4532,16 @@ async function ttlxjTask(u, isQueryOnly) {
         }
         // 源代码此处 auth_check 失败时不重试、直接进入下一轮循环（无日志），照此
       } else {
-        if (attempt < 30) {
-          u.log("天天领现金: 授权失败，正在重试 (" + attempt + "/30)...");
+        if (attempt < 2) {
+          u.log("天天领现金: 授权失败，正在重试 (" + attempt + "/2)...");
           await sleep(500); // 源 2s，Loon 缩短
         } else {
           u.log("天天领现金: 授权失败，已达最大重试次数");
         }
       }
     } catch (e) {
-      if (attempt < 30) {
-        u.log("天天领现金: 任务异常 (" + e + ")，正在重试 (" + attempt + "/30)...");
+      if (attempt < 2) {
+        u.log("天天领现金: 任务异常 (" + e + ")，正在重试 (" + attempt + "/2)...");
         await sleep(500); // 源 2s，Loon 缩短
       } else {
         u.log("天天领现金: 任务异常: " + e);
@@ -4481,7 +4558,7 @@ function ttXcCfg() {
     baseUrl: c.ttxcBaseUrl || "",
     appBaseUrl: c.ttxcAppBaseUrl || "",
     channel: c.ttxcChannel !== undefined ? c.ttxcChannel : "225",
-    referer: c.ttxcReferer || "https://epay.10010.com/ci-mcss-party-web/ttGame/",
+    referer: c.ttxcReferer || "https://epay.10010.com/cu-ca-game-web/index.html?channel=qdqp",
     newbieSteps: c.ttxcNewbieSteps || ["G03", "G03_2", "G04", "G05", "G09", "G10", "G11", "G12"],
     harvestWaitMs: Math.min(ttSafeInt(c.ttxcHarvestWaitSeconds, 1) * 1000, 1000),
     garbageWaitMs: Math.min(ttSafeInt(c.ttxcGarbageWaitSeconds, 3) * 1000, 3000),
@@ -4489,9 +4566,10 @@ function ttXcCfg() {
   };
 }
 
+var TT_H5_UA = "Mozilla/5.0 (Linux; Android 10; MI 8 Build/QKQ1.190828.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.7499.146 Mobile Safari/537.36; unicom{version:android@11.0802,desmobile:0};devicetype{deviceBrand:Xiaomi,deviceModel:MI 8}";
 function ttXcHeaders(u, S, auth, ecs) {
   var headers = {
-    "user-agent": ttMarketUa(),
+    "user-agent": TT_H5_UA,
     "content-type": "application/json",
     "accept": "*/*",
     "origin": "https://epay.10010.com",
@@ -4529,17 +4607,23 @@ async function ttXcPost(u, S, path, payload, opts) {
 }
 
 async function ttXcFinishWoauth(u, S, loginUrl) {
-  var res = await ttReq(u, S, "GET", loginUrl,
-    { "Referer": "https://epay.10010.com/", "User-Agent": ttMarketUa() });
-  if (!res || !res.status) return false;
-  var match = /var token = "([^"]+)"/.exec(res.text || res.body || "");
-  if (!match) return false;
+  // 源 self.request 默认跟随重定向并吸收 cookie 后在最终页取 var token；此处手工跟随
+  var res = null, cur = loginUrl, ref = "https://epay.10010.com/";
+  for (var hop = 0; hop < 8; hop++) {
+    res = await ttReq(u, S, "GET", cur, { "Referer": ref, "User-Agent": TT_H5_UA });
+    if (!res || !res.status) return false;
+    var loc0 = ttHeaderGet(res.headers, "location");
+    if (res.status >= 300 && res.status < 400 && loc0) { ref = cur; cur = loc0; continue; }
+    break;
+  }
+  var match = /var token = "([^"]+)"/.exec((res && (res.text || res.body)) || "");
+  if (!match) { u.log("通通乡村: woauth 页面无 token (状态码" + (res && res.status) + ")"); return false; }
   var nextUrl = "https://epay.10010.com/woauth2/after-collected-device-digest" +
     "?deviceDigestTraceId=&deviceDigestTokenId=&token=" + match[1] + "&source=app_sjyyt";
   var referer = loginUrl;
   for (var i = 0; i < 6; i++) {
     res = await ttReq(u, S, "GET", nextUrl,
-      { "Referer": referer, "User-Agent": ttMarketUa() });
+      { "Referer": referer, "User-Agent": TT_H5_UA });
     if (!res || !res.status) return false;
     var location = ttHeaderGet(res.headers, "location");
     if (!location) return res.status === 200;
@@ -4557,12 +4641,12 @@ async function ttXcInitTtgame(u, S) {
     var res = await ttReq(u, S, "POST", url,
       ttXcHeaders(u, S, false, true), { unicomTokenId: S.unicomTokenId || "" });
     data = ttJson(res);
-    if (data.code === "0000") return true;
-    if (data.code === "4003" && data.data && await ttXcFinishWoauth(u, S, data.data)) {
+    if (String(data.code) === "0000") return true;
+    if (String(data.code) === "4003" && data.data && await ttXcFinishWoauth(u, S, data.data)) {
       res = await ttReq(u, S, "POST", url,
         ttXcHeaders(u, S, false, true), { unicomTokenId: S.unicomTokenId || "" });
       data = ttJson(res);
-      if (data.code === "0000") return true;
+      if (String(data.code) === "0000") return true;
     }
     if (attempt < 3) await sleep(1000); // 源 2s，Loon 缩短
   }
@@ -4596,7 +4680,7 @@ async function ttXcUpdateNick(u, S) {
 async function ttXcLogin(u, S, updateNick) {
   if (!S.ecsToken && typeof u.onLine === "function") {
     await u.onLine();
-    S.ecsToken = u.ecsToken || S.jar["ecs_token"] || "";
+    S.ecsToken = u.ecs_token || u.ecsToken || S.jar["ecs_token"] || "";
     S.unicomTokenId = u.unicomTokenId || S.unicomTokenId;
   }
   if (!S.ecsToken) {
@@ -5158,8 +5242,9 @@ async function ttxcTask(u, isQueryOnly) {
   u.log("==== 通通乡村 ====");
   var S = ttNewState(u);
   S.cfg = ttXcCfg();
-  S.ecsToken = u.ecsToken || S.jar["ecs_token"] || "";
-  S.unicomTokenId = u.unicomTokenId || u.tokenId || S.jar["unicomTokenId"] || "";
+  S.ecsToken = u.ecs_token || u.ecsToken || S.jar["ecs_token"] || "";
+  S.unicomTokenId = u.unicomTokenId || u.tokenId || S.jar["UNICOM_TOKENID"] ||
+    S.jar["unicomTokenId"] || S.jar["sdkuuid"] || "";
   S.carbon = 0;
   S.chargeLevel = {};
   S.seedBag = null;
@@ -5210,13 +5295,17 @@ var TT_AITING_UA = "lian tong ai ting/8.0.3 (iPhone; iOS 16.6; Scale/3.00)";
 
 // 源 aiting_get_aes: AES-CBC(key[:16], iv="16-Bytes--String")，
 // 结果为 base64(密文hex 的 ASCII)
+// 主文件 aesCbcEncrypt 返回 base64 密文；源 Python 需要 base64(hex密文ASCII)
+function ttAesHexB64(out) {
+  out = String(out || "").trim();
+  var hex;
+  if (/^[0-9a-fA-F]+$/.test(out) && out.length % 2 === 0) hex = out.toLowerCase();
+  else hex = bytesHex(b64decodeBytes(out));
+  return ttB64Ascii(hex);
+}
 function ttAitingGetAes(data, key) {
   var text = (data && typeof data === "object") ? JSON.stringify(data) : String(data);
-  var hex = aesCbcEncrypt(String(key).slice(0, 16), "16-Bytes--String", text);
-  if (typeof hex === "string" && /^[0-9a-fA-F]+$/.test(hex) && hex.length % 2 === 0) {
-    return ttB64Ascii(hex.toLowerCase());
-  }
-  return hex;
+  return ttAesHexB64(aesCbcEncrypt(String(key).slice(0, 16), "16-Bytes--String", text));
 }
 
 function ttAitingNonce() {
@@ -5267,8 +5356,8 @@ function ttAitingSeedCookies(u, S) {
     u_account: u.mobile,
     c_version: "iphone_c@13.0200",
     city: location,
-    ecs_token: u.ecsToken || S.jar["ecs_token"] || "",
-    t3_token: u.t3Token || S.jar["t3_token"] || "",
+    ecs_token: u.ecs_token || u.ecsToken || S.jar["ecs_token"] || "",
+    t3_token: u.t3_token || u.t3Token || S.jar["t3_token"] || "",
     login_type: "01",
     channel: "GGPD",
     random_login: "0"
@@ -5285,12 +5374,21 @@ function ttAitingReferer(u, S) {
 // （withSignature 的签名算法未知，近似头可能被服务端拒绝，以日志为准）
 function ttAitingJfHeaders(u, S, withSignature) {
   if (typeof u.aitingJfHeaders === "function") return u.aitingJfHeaders(S, withSignature);
-  var headers = {
-    "User-Agent": ttMarketUa(),
-    "Content-Type": "application/json",
-    "Referer": ttAitingReferer(u, S),
-    "Origin": "https://m.jf.10010.com"
-  };
+  var A = { bizTicket: S.bizTicket || "", pageid: S.pageid || "", partnersId: S.partnersId || "1564",
+    clientType: S.clientType || "aiting_ios", wellUrl: S.wellUrl || "", secretKey: S.secretKey || "" };
+  var headers = secP_aitingHeaders(A);
+  headers["Referer"] = ttAitingReferer(u, S);
+  var cookie = ttCookieHeader(S);
+  if (cookie) headers["Cookie"] = cookie;
+  return headers;
+}
+async function ttAitingJfHeadersSigned(u, S, withSignature) {
+  if (!withSignature) return ttAitingJfHeaders(u, S, false);
+  var A = { bizTicket: S.bizTicket || "", pageid: S.pageid || "", partnersId: S.partnersId || "1564",
+    clientType: S.clientType || "aiting_ios", wellUrl: S.wellUrl || "", secretKey: S.secretKey || "" };
+  var headers = await secP_aitingHeadersSigned(u, A);
+  if (!headers) return null;
+  S.secretKey = A.secretKey;
   var cookie = ttCookieHeader(S);
   if (cookie) headers["Cookie"] = cookie;
   return headers;
@@ -5338,9 +5436,7 @@ async function ttAitingPccRequest(u, S, action, taskType) {
   var plain = "ios" + userid + rid;
   var zeroKey = "";
   for (var i = 0; i < 16; i++) zeroKey += String.fromCharCode(0);
-  var hex = aesCbcEncrypt(zeroKey, "16-Bytes--String", plain);
-  var cc = (typeof hex === "string" && /^[0-9a-fA-F]+$/.test(hex)) ?
-    ttB64Ascii(hex.toLowerCase()) : hex;
+  var cc = ttAesHexB64(aesCbcEncrypt(zeroKey, "16-Bytes--String", plain));
   var statistics = "channelid=28020001&uuid=" + rid +
     "&osversion=iOS16.6&clientallid=000000100000000000288.0.3" +
     "&userid=" + userid + "&version=000000100000000000288.0.3&versionname=8.0.3" +
@@ -5428,7 +5524,7 @@ async function ttAitingLoginFlow(u, S) {
 }
 
 async function ttJfPost(u, S, url, payload, withSignature, label) {
-  var headers = ttAitingJfHeaders(u, S, withSignature);
+  var headers = await ttAitingJfHeadersSigned(u, S, withSignature);
   if (!headers) return null;
   var res;
   try {
@@ -5543,7 +5639,8 @@ async function ttAitingTrackClick(u, S, taskCode, receive) {
 }
 
 async function ttAitingReceive(u, S, taskCode) {
-  var headers = ttAitingJfHeaders(u, S, true);
+  var headers = await ttAitingJfHeadersSigned(u, S, true);
+  if (!headers) return false;
   if (!headers) return false;
   var res = await ttReq(u, S, "POST",
     "https://m.jf.10010.com/jf-external-application/jftask/receive",
@@ -7073,10 +7170,22 @@ async function woreadTask(u) {
 }
 
 const STORE_KEY='unicom_accounts';
-function loadAccounts(){
-  try{return JSON.parse($persistentStore.read(STORE_KEY)||'[]');}catch(e){return[];}
+// 按手机号（无手机号时按 token）去重，只留最后一份（最新 token）
+function dedupeAccounts(list){
+  const seen={},out=[];
+  for(let i=(list||[]).length-1;i>=0;i--){
+    const a=list[i];if(!a)continue;
+    const k=a.mobile?('m:'+a.mobile):(a.token?('t:'+a.token):'');
+    if(k&&seen[k])continue;
+    if(k)seen[k]=1;
+    out.unshift(a);
+  }
+  return out;
 }
-function saveAccounts(list){$persistentStore.write(JSON.stringify(list),STORE_KEY);}
+function loadAccounts(){
+  try{return dedupeAccounts(JSON.parse($persistentStore.read(STORE_KEY)||'[]'));}catch(e){return[];}
+}
+function saveAccounts(list){$persistentStore.write(JSON.stringify(dedupeAccounts(list)),STORE_KEY);}
 function capture(){
   const url=String($request.url||'');const h=$request.headers||{};const body=String($request.body||'');
   const all=url+' '+JSON.stringify(h)+' '+body;
@@ -7084,13 +7193,15 @@ function capture(){
   const appM=all.match(/appId[=:"\s]+([A-Za-z0-9_\-]{10,})/i);
   const phoneM=all.match(/(?:mobile|phone|account)[=:"\s]+(1\d{10})/i);
   if(!tokenM){$done({});return;}
-  const list=loadAccounts();
-  let a=list.find(x=>x.token===tokenM[1])||(phoneM&&list.find(x=>x.mobile===phoneM[1]));
+  let list=loadAccounts();
+  let a=(phoneM&&list.find(x=>x.mobile===phoneM[1]))||list.find(x=>x.token===tokenM[1]);
   const isNew=!a;
-  if(!a){a={};list.push(a);}
+  if(!a){a={};}
   a.token=tokenM[1];
   if(appM)a.appId=appM[1];
   if(phoneM)a.mobile=phoneM[1];
+  // 当前账号移到最后并去重，保证同号只留最新 token
+  list=dedupeAccounts(list.filter(x=>x!==a).concat([a]));
   saveAccounts(list);
   if(isNew&&a.mobile){
     a.notified=a.mobile;saveAccounts(list);
@@ -7109,11 +7220,13 @@ async function runAll(){
       const p=s.split('#');return p.length>1?{token:p[0],appId:p[1]}:(/^1\d{10}$/.test(s)?{mobile:s}:{token:s});
     });
   }else accounts=loadAccounts();
+  accounts=dedupeAccounts(accounts);
+  if(!manual)saveAccounts(accounts);
   if(!accounts.length){
     $notification.post('中国联通','未记录账号','打开联通 App 自动抓取，或在插件设置填 Token#AppId');
     return;
   }
-  const blocks=[];
+  const blocks=[];const seenMobile={};
   for(let idx=0;idx<accounts.length;idx++){
     const saved=accounts[idx];
     const u={index:idx+1,token:saved.token||'',appId:saved.appId||'',mobile:saved.mobile||'',cookies:{},notifyLogs:[],
@@ -7123,8 +7236,10 @@ async function runAll(){
       // 回写轮换 token
       saved.token=u.token;saved.appId=u.appId||saved.appId;saved.mobile=u.mobile||saved.mobile;
       if(!manual)saveAccounts(accounts);
-      if(!ok){u.log('登录失败，跳过');}
+      if(ok&&u.mobile&&seenMobile[u.mobile]){u.log('与前面账号同号，跳过重复账号');}
+      else if(!ok){u.log('登录失败，跳过');}
       else{
+        if(u.mobile)seenMobile[u.mobile]=1;
         const steps=[
           ['首页签到',CFG.enable_sign,()=>signTaskMain(u)],
           ['联通祝福',CFG.enable_ltzf,()=>ltzfTask(u)],
