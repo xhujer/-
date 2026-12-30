@@ -7,7 +7,6 @@
   function done(v) { if (!finished) { finished = true; typeof v === "undefined" ? $done() : $done(v); } }
   function notify(t, s, b) { const msg = [s, b].filter(Boolean).join("\n"); console.log(t + "\n" + msg); try { $notification.post(t, s || "", b || ""); } catch (_) {} }
   function mask(v) { v = String(v || ""); return v.length <= 4 ? "***" : v.slice(0, 2) + "***" + v.slice(-2); }
-  function maskName(v) { v = String(v || "账号"); const at = v.indexOf("@"); if (at > 0) v = v.slice(0, at); if (v.length <= 1) return v + "***"; if (v.length === 2) return v[0] + "***" + v[1]; return v[0] + "***" + v.slice(-1); }
   function header(h, name) { const t = name.toLowerCase(); for (const k of Object.keys(h || {})) if (k.toLowerCase() === t) return String(h[k] || ""); return ""; }
   function parseCookies(str) { const o = {}; String(str || "").split(";").forEach(p => { const i = p.indexOf("="); if (i > 0) o[p.slice(0, i).trim()] = p.slice(i + 1).trim(); }); return o; }
   function cookieStr(o) { return Object.keys(o).filter(k => o[k]).map(k => k + "=" + o[k]).join("; "); }
@@ -78,7 +77,7 @@
     const prevCookies = parseCookies(prev);
     const merged = Object.assign({}, prevCookies, { portal_token: token });
     if (cookies["__Host-portal_token"]) merged["__Host-portal_token"] = cookies["__Host-portal_token"];
-    $persistentStore.write(cookieStr(merged), STORE.cookie);
+    if (cookieStr(merged) !== prev) $persistentStore.write(cookieStr(merged), STORE.cookie);
     const isNew = !(prevCookies["portal_token"] || prevCookies["__Host-portal_token"]);
     if (isNew && !$persistentStore.read(STORE.notified)) {
       $persistentStore.write("1", STORE.notified);
@@ -124,6 +123,7 @@
     async function handshake() {
       const ch = await req("GET", "/api/portal/auth/browser-challenge", baseHeaders("/me/signin"));
       setCookies(ch.headers, jar);
+      if (ch.json && ch.json.enabled === false) { proof = ""; sessionId = ""; return; }
       proof = ch.json && ch.json.proof ? String(ch.json.proof) : "";
       if (!proof) throw new Error("浏览器证明获取失败 HTTP " + ch.status);
       const h = baseHeaders("/me/signin");
@@ -132,6 +132,7 @@
         JSON.stringify({ public_jwk: { kty: "EC", crv: "P-256", x: b64url(bigTo32(pub.x)), y: b64url(bigTo32(pub.y)) }, signature_version: 2 }));
       setCookies(sess.headers, jar);
       if (sess.json && sess.json.server_time_ms) offsetMs = Number(sess.json.server_time_ms) - Date.now();
+      if (sess.json && sess.json.enabled === false) { proof = ""; sessionId = ""; return; }
       if (sess.json && sess.json.session_id) sessionId = String(sess.json.session_id);
       if (sess.status !== 200) throw new Error("浏览器会话失败 HTTP " + sess.status);
     }
@@ -141,6 +142,7 @@
         ? "portal-browser-request/v2\n" + sessionId + "\n" + method + "\n" + path + "\n" + ts + "\n" + nonce
         : "portal-browser-request/v1\n" + method + "\n" + path.split("?")[0] + "\n" + ts + "\n" + nonce;
       const h = baseHeaders(ref);
+      if (!proof) return h;
       h["x-portal-browser-proof"] = proof;
       if (sessionId) { h["x-portal-browser-version"] = "2"; h["x-portal-browser-session"] = sessionId; }
       h["x-portal-browser-ts"] = ts; h["x-portal-browser-nonce"] = nonce;
@@ -161,14 +163,24 @@
         r = await req(method, path, h, body);
         setCookies(r.headers, jar);
       }
+      if (r.status === 0 || r.status >= 500) {
+        await new Promise(res => setTimeout(res, 2000));
+        h = signed(method, path, ref);
+        if (body !== undefined) h["Content-Type"] = "application/json";
+        r = await req(method, path, h, body);
+        setCookies(r.headers, jar);
+      }
       return r;
     }
     try {
       await handshake();
-      const me = await api("GET", "/api/portal/me", "/me");
-      const user = me.json && me.json.user ? me.json.user : {};
       const r = await api("POST", "/api/portal/signin", "/me/signin", JSON.stringify({ mode: "normal" }));
       const j = r.json || {}, code = String(j.code || "");
+      let user = {};
+      if (code === "already_signed" || (r.status === 200 && (code === "ok" || code === "0" || code === ""))) {
+        const me = await api("GET", "/api/portal/me", "/me");
+        user = me.json && me.json.user ? me.json.user : {};
+      }
       const pad = n => String(n).padStart(2, "0");
       function fmtTime(s) {
         const d = new Date(s);
@@ -187,7 +199,7 @@
       }
       async function history() {
         try {
-          const h = await api("GET", "/api/portal/me/points/ledger?page=1&size=30", "/me/points");
+          const h = await api("GET", "/api/portal/me/points/ledger?page=1&size=3", "/me/points");
           if (h.status !== 200 || !h.json) return [];
           const d = h.json.data || h.json;
           const arr = Array.isArray(d) ? d : (d.items || d.records || d.list || h.json.items || h.json.records);
@@ -210,7 +222,8 @@
             "变动数值：" + amtText(it), "内容描述：" + desc(it), "", "📝 积分日志：");
           items.forEach(x => lines.push("- " + fmtTime(x.created_at || x.time || x.date) + "：" + amtText(x) + " " + desc(x)));
         }
-        notify("Dian115签到", statusText, lines.join("\n"));
+        console.log(lines.join("\n"));
+        try { $notification.post("Dian115签到", "", lines.join("\n")); } catch (_) {}
       }
       if (code === "already_signed") {
         await report("今天已经签到");
