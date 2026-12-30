@@ -139,6 +139,8 @@
       const canonical = "portal-browser-request/v1\n" + method + "\n" + path.split("?")[0] + "\n" + ts + "\n" + nonce;
       const h = baseHeaders(ref);
       h["x-portal-browser-proof"] = proof;
+      h["x-portal-browser-version"] = "2";
+      if (jar["__Host-portal_browser"]) h["x-portal-browser-session"] = jar["__Host-portal_browser"];
       h["x-portal-browser-ts"] = ts; h["x-portal-browser-nonce"] = nonce;
       h["x-portal-browser-sig"] = b64url(ecSign(priv, utf8(canonical)));
       return h;
