@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.10
+// @version      11.0.11
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -781,11 +781,20 @@
     function shouldContinueMultiFlow() {
         return isMultiAccountMode() || Boolean(ssGet('accountSwitch', null));
     }
+    function findAccountNameIndex(username) {
+        if (!username)
+            return -1;
+        const target = String(username).toLowerCase();
+        return getAccountNames().findIndex(name => name.toLowerCase() === target);
+    }
+    function getDisplayAccountIndex() {
+        const index = findAccountNameIndex(currentUsername);
+        return index >= 0 ? index : getCurrentAcctIdx();
+    }
     function syncAccountIndexWithUsername() {
         if (!currentUsername || !isMultiAccountMode())
             return;
-        const names = getAccountNames();
-        const index = names.indexOf(currentUsername);
+        const index = findAccountNameIndex(currentUsername);
         if (index >= 0)
             gmSet('accountIndex', index);
     }
@@ -886,11 +895,12 @@
                 return false;
             }
         }
+        syncAccountIndexWithUsername();
         if (!accountSwitch)
             return true;
         const expected = getAccountNames()[Number(accountSwitch.to)];
         ssSet('accountSwitch', null);
-        if (expected && currentUsername && expected !== currentUsername) {
+        if (expected && currentUsername && expected.toLowerCase() !== currentUsername.toLowerCase()) {
             gmSet('shouldRunMain', false);
             stopScriptFlags();
             showStatusFlash(`❌ 登录账号 ${currentUsername} 与名单第 ${Number(accountSwitch.to) + 1} 个 ${expected} 不一致，脚本已停止`, 10000);
@@ -2969,7 +2979,7 @@
             const total = currentTasks.totalTopics;
             const done = total - currentTasks.remainingTopics;
             const elapsed = Math.round((Date.now() - currentTasks.stats.startTime) / 60000);
-            updateRunningStatus(`${currentTasks.multiAccount ? `账号 ${getCurrentAcctIdx() + 1}/${getAccountTotal()}` : '单账号'} | ${done}/${total} 篇 | 赞 ${currentTasks.stats.likesGiven || 0} 次 | ${elapsed} 分钟`);
+            updateRunningStatus(`${currentTasks.multiAccount ? `账号 ${getDisplayAccountIndex() + 1}/${getAccountTotal()}` : '单账号'} | ${done}/${total} 篇 | 赞 ${currentTasks.stats.likesGiven || 0} 次 | ${elapsed} 分钟`);
             if (currentTasks.remainingTopics <= 0) {
                 await handleTaskDone(currentTasks);
                 return;
@@ -3038,7 +3048,10 @@
             }
             markAccountCompleted(owner);
             ssSet('wrongLoginCount', 0);
-            const accountIndex = getCurrentAcctIdx();
+            const ownerIndex = findAccountNameIndex(owner);
+            const accountIndex = ownerIndex >= 0 ? ownerIndex : getCurrentAcctIdx();
+            if (ownerIndex >= 0)
+                gmSet('accountIndex', ownerIndex);
             const totalAccounts = getAccountTotal(settings);
             if (allNamedAccountsCompleted(settings)) {
                 gmSet('accountIndex', 0);
@@ -3112,9 +3125,7 @@
             accumulatedTime = accountSsGet('accumulatedTime', 0);
             lastActionTime = Date.now();
             let savedTasks = accountSsGet('tasks', null);
-            if (savedTasks && (savedTasks.username !== currentUsername ||
-                ((savedTasks.multiAccount ?? settings.multiAccount) &&
-                    savedTasks.accountIndex != null && savedTasks.accountIndex !== getCurrentAcctIdx()))) {
+            if (savedTasks && savedTasks.username !== currentUsername) {
                 accountSsSet('tasks', null);
                 accountSsSet('topicList', []);
                 accountSsSet('accumulatedTime', 0);
@@ -3134,8 +3145,7 @@
                 if (savedTasks.topicsToRead == null)
                     savedTasks.topicsToRead = savedTasks.totalTopics ||
                         (savedTasks.multiAccount ? settings.multiTopicsToRead : settings.topicsToRead);
-                if (savedTasks.accountIndex == null)
-                    savedTasks.accountIndex = getCurrentAcctIdx();
+                savedTasks.accountIndex = getDisplayAccountIndex();
                 if (savedTasks.remainingLikes == null)
                     savedTasks.remainingLikes = settings.dailyLikesLimit;
                 if (savedTasks.autoLike == null)
@@ -3154,7 +3164,7 @@
                 return;
             }
             const topicsToRead = getTopicsToRead(settings);
-            updateRunningStatus(settings.multiAccount ? `账号 ${getCurrentAcctIdx() + 1}/${getAccountTotal(settings)} 准备中...` : '单账号准备中...');
+            updateRunningStatus(settings.multiAccount ? `账号 ${getDisplayAccountIndex() + 1}/${getAccountTotal(settings)} 准备中...` : '单账号准备中...');
             const queue = await buildQueue(topicsToRead);
             if (!isBrowseRunActive(runId)) {
                 updateRunningStatus(null);
@@ -3178,7 +3188,7 @@
             accountSsSet('tasks', {
                 username: currentUsername,
                 multiAccount: settings.multiAccount,
-                accountIndex: getCurrentAcctIdx(),
+                accountIndex: getDisplayAccountIndex(),
                 topicsToRead,
                 totalTopics: topicsToRead,
                 remainingTopics: topicsToRead,
