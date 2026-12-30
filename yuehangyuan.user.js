@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.14
+// @version      11.0.15
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -310,8 +310,9 @@
             --lg-field-border: rgba(17,17,20,.075);
             --lg-highlight: rgba(255,255,255,.9);
             --lg-btn-secondary: rgba(17,17,20,.05);
+            --lg-glow: radial-gradient(260px 200px at 8% -4%, rgba(120,170,255,.20), transparent 70%), radial-gradient(240px 190px at 96% 2%, rgba(255,170,210,.16), transparent 70%), radial-gradient(280px 220px at 50% 108%, rgba(150,230,200,.14), transparent 70%);
             position: relative;
-            background: var(--lg-panel);
+            background-image: var(--lg-glow), linear-gradient(var(--lg-panel), var(--lg-panel));
             -webkit-backdrop-filter: blur(18px) saturate(180%) brightness(1.03);
             backdrop-filter: blur(18px) saturate(180%) brightness(1.03);
             border: 1px solid transparent;
@@ -361,6 +362,7 @@
             --lg-field-border: rgba(255,255,255,.10);
             --lg-highlight: rgba(255,255,255,.20);
             --lg-btn-secondary: rgba(255,255,255,.10);
+            --lg-glow: radial-gradient(260px 200px at 8% -4%, rgba(120,170,255,.16), transparent 70%), radial-gradient(240px 190px at 96% 2%, rgba(255,170,210,.12), transparent 70%), radial-gradient(280px 220px at 50% 108%, rgba(150,230,200,.10), transparent 70%);
             -webkit-backdrop-filter: blur(18px) saturate(150%) brightness(1.12);
             backdrop-filter: blur(18px) saturate(150%) brightness(1.12);
             box-shadow: 0 14px 40px rgba(0,0,0,.52), inset 0 1px 0 rgba(255,255,255,.20), inset 0 -1px 0 rgba(255,255,255,.08), inset 1px 0 0 rgba(255,255,255,.10), inset -1px 0 0 rgba(255,255,255,.10);
@@ -380,13 +382,14 @@
         .tm-settings-section {
             background: var(--lg-section);
             border: 1px solid var(--lg-section-border);
-            padding: 14px;
+            padding: 8px 16px 10px;
             border-radius: 26px;
             margin-bottom: 12px;
+            box-shadow: 0 1px 2px rgba(20,20,28,.04), 0 8px 24px -16px rgba(20,20,28,.16);
         }
 
         .tm-settings-section h3 {
-            margin: 0 0 10px 4px;
+            margin: 8px 0 2px;
             font-size: 12px;
             color: var(--lg-sub);
             font-weight: 600;
@@ -395,22 +398,22 @@
         }
 
         .tm-settings-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
+            display: flex;
+            flex-direction: column;
         }
 
         .tm-setting-item {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            background: var(--lg-item);
-            padding: 9px 12px;
-            min-height: 32px;
-            border-radius: 16px;
-            border: 1px solid var(--lg-item-border);
-            box-shadow: inset 0 1px 0 var(--lg-highlight);
-            gap: 10px;
+            padding: 11px 2px;
+            min-height: 30px;
+            border-bottom: 1px solid var(--lg-section-border);
+            gap: 12px;
+        }
+
+        .tm-setting-item:last-child {
+            border-bottom: 0;
         }
 
         .tm-setting-item:has(input:disabled),
@@ -419,20 +422,20 @@
         }
 
         .tm-setting-item label {
-            font-size: 13px;
+            font-size: 14px;
             font-weight: 500;
             color: var(--lg-text);
             white-space: nowrap;
         }
 
         .tm-setting-item input[type="number"] {
-            width: 58px;
-            padding: 5px 6px;
+            width: 66px;
+            padding: 6px 8px;
             background: var(--lg-field) !important;
             border: 1px solid var(--lg-field-border) !important;
             box-shadow: inset 0 1px 3px rgba(0,0,0,.06), inset 0 1px 0 var(--lg-highlight);
-            border-radius: 10px;
-            font-size: 13px;
+            border-radius: 999px;
+            font-size: 14px;
             color: var(--lg-text);
             text-align: center;
             outline: none;
@@ -496,7 +499,6 @@
         }
 
         .tm-setting-wide {
-            grid-column: 1 / -1;
             flex-direction: column;
             align-items: stretch;
         }
@@ -508,8 +510,8 @@
             background: var(--lg-field) !important;
             border: 1px solid var(--lg-field-border) !important;
             box-shadow: inset 0 1px 3px rgba(0,0,0,.06), inset 0 1px 0 var(--lg-highlight);
-            border-radius: 12px;
-            font-size: 13px;
+            border-radius: 16px;
+            font-size: 14px;
             line-height: 1.5;
             color: var(--lg-text);
             outline: none;
@@ -523,40 +525,74 @@
 
 
         .tm-pager-tabs {
+            --pager-index: 0;
+            position: absolute;
+            left: 50%;
+            bottom: 82px;
+            transform: translateX(-50%);
+            z-index: 3;
             display: flex;
-            gap: 4px;
-            width: fit-content;
-            max-width: 100%;
-            margin: 0 auto 14px;
+            width: min(300px, 78%);
             padding: 4px;
-            background: var(--lg-item);
-            border: 1px solid var(--lg-item-border);
+            background: var(--lg-panel);
+            -webkit-backdrop-filter: blur(18px) saturate(180%) brightness(1.03);
+            backdrop-filter: blur(18px) saturate(180%) brightness(1.03);
+            border: 1px solid transparent;
             border-radius: 999px;
-            box-shadow: inset 0 1px 0 var(--lg-highlight);
-            flex: 0 0 auto;
+            box-shadow: 0 10px 34px rgba(20,20,28,.16), 0 2px 8px rgba(20,20,28,.08), inset 0 1px 0 rgba(255,255,255,.9), inset 0 -1px 0 rgba(255,255,255,.35);
+        }
+
+        .tm-pager-tabs::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            padding: 1px;
+            background: var(--lg-rim);
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            mask-composite: exclude;
+            pointer-events: none;
+        }
+
+        .tm-pager-thumb {
+            position: absolute;
+            top: 4px;
+            left: 4px;
+            width: calc((100% - 8px) / 3);
+            height: calc(100% - 8px);
+            border-radius: 999px;
+            background: rgba(17,17,20,.07);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.65);
+            transform: translateX(calc(var(--pager-index) * 100%));
+            transition: transform .38s cubic-bezier(.3,1.25,.4,1);
+            pointer-events: none;
+        }
+
+        .dark-mode .tm-pager-thumb {
+            background: rgba(255,255,255,.13);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.18);
         }
 
         .tm-pager-tab {
+            position: relative;
+            z-index: 1;
+            flex: 1;
             border: 0;
             background: transparent;
             color: var(--lg-sub);
             font-size: 13px;
             font-weight: 600;
-            padding: 7px 16px;
+            padding: 8px 0;
             border-radius: 999px;
             cursor: pointer;
             white-space: nowrap;
-            transition: background .25s ease, color .25s ease, box-shadow .25s ease;
+            transition: color .25s ease;
         }
 
         .tm-pager-tab.active {
-            background: var(--lg-section);
             color: var(--lg-text);
-            box-shadow: 0 2px 8px rgba(20,20,28,.12), inset 0 1px 0 var(--lg-highlight);
-        }
-
-        .dark-mode .tm-pager-tab.active {
-            background: rgba(255,255,255,.13);
         }
 
         .tm-pager-viewport {
@@ -584,7 +620,7 @@
             min-width: 0;
             height: 100%;
             box-sizing: border-box;
-            padding: 2px 22px 6px;
+            padding: 2px 22px 72px;
             overflow-y: auto;
             overflow-x: hidden;
             scroll-snap-align: start;
@@ -594,31 +630,6 @@
 
         .tm-pager-page::-webkit-scrollbar {
             display: none;
-        }
-
-        .tm-pager-dots {
-            display: flex;
-            justify-content: center;
-            gap: 6px;
-            margin-top: 10px;
-            flex: 0 0 auto;
-        }
-
-        .tm-pager-dot {
-            width: 7px;
-            height: 7px;
-            padding: 0;
-            border: 0;
-            border-radius: 999px;
-            background: var(--lg-sub);
-            opacity: .35;
-            cursor: pointer;
-            transition: width .25s ease, opacity .25s ease;
-        }
-
-        .tm-pager-dot.active {
-            width: 18px;
-            opacity: 1;
         }
 
         .tm-btn-container {
@@ -643,12 +654,19 @@
         .tm-btn:active { transform: scale(.97); }
 
         .tm-btn-primary {
-            background: #007AFF;
-            border-color: rgba(255,255,255,.45);
-            box-shadow: 0 8px 22px rgba(0,113,227,.35), inset 0 1px 0 rgba(255,255,255,.55);
+            background: #111114;
+            border-color: rgba(255,255,255,.35);
+            box-shadow: 0 8px 22px rgba(17,17,20,.28), inset 0 1px 0 rgba(255,255,255,.28);
             color: #fff;
         }
-        .tm-btn-primary:hover { filter: brightness(1.07); }
+        .tm-btn-primary:hover { filter: brightness(1.25); }
+
+        .dark-mode .tm-btn-primary {
+            background: #f5f5f7;
+            border-color: rgba(255,255,255,.5);
+            box-shadow: 0 8px 22px rgba(0,0,0,.45), inset 0 1px 0 #fff;
+            color: #111114;
+        }
 
         .tm-btn-secondary {
             background: var(--lg-btn-secondary);
@@ -1781,12 +1799,6 @@
                 <div id="tm-config">
                     <h2>⚙️ 自动浏览设置</h2>
 
-                    <div class="tm-pager-tabs">
-                        <button type="button" class="tm-pager-tab active" data-page="0">阅读</button>
-                        <button type="button" class="tm-pager-tab" data-page="1">多账号</button>
-                        <button type="button" class="tm-pager-tab" data-page="2">休息</button>
-                    </div>
-
                     <div class="tm-pager-viewport" id="tm-pager-viewport">
                     <div class="tm-pager-track">
                     <div class="tm-pager-page">
@@ -1896,10 +1908,11 @@
                     </div>
                     </div>
 
-                    <div class="tm-pager-dots">
-                        <button type="button" class="tm-pager-dot active" data-page="0" aria-label="第1页"></button>
-                        <button type="button" class="tm-pager-dot" data-page="1" aria-label="第2页"></button>
-                        <button type="button" class="tm-pager-dot" data-page="2" aria-label="第3页"></button>
+                    <div class="tm-pager-tabs" id="tm-pager-tabs">
+                        <span class="tm-pager-thumb"></span>
+                        <button type="button" class="tm-pager-tab active" data-page="0">阅读</button>
+                        <button type="button" class="tm-pager-tab" data-page="1">多账号</button>
+                        <button type="button" class="tm-pager-tab" data-page="2">休息</button>
                     </div>
 
                     <div class="tm-btn-container">
@@ -1911,20 +1924,19 @@
         `);
         const pagerViewport = document.getElementById('tm-pager-viewport');
         const pagerTabs = Array.from(document.querySelectorAll('.tm-pager-tab'));
-        const pagerDots = Array.from(document.querySelectorAll('.tm-pager-dot'));
+        const pagerTabsBar = document.getElementById('tm-pager-tabs');
         let pagerActiveIndex = 0;
         let pagerScrollFrame = 0;
         const setPagerActive = index => {
             pagerActiveIndex = Math.max(0, Math.min(2, index));
             pagerTabs.forEach((tab, tabIndex) => tab.classList.toggle('active', tabIndex === pagerActiveIndex));
-            pagerDots.forEach((dot, dotIndex) => dot.classList.toggle('active', dotIndex === pagerActiveIndex));
+            pagerTabsBar.style.setProperty('--pager-index', pagerActiveIndex);
         };
         const goToPagerPage = index => {
             setPagerActive(index);
             pagerViewport.scrollTo({ left: pagerActiveIndex * pagerViewport.clientWidth, behavior: 'smooth' });
         };
         pagerTabs.forEach(tab => tab.addEventListener('click', () => goToPagerPage(Number(tab.dataset.page))));
-        pagerDots.forEach(dot => dot.addEventListener('click', () => goToPagerPage(Number(dot.dataset.page))));
         pagerViewport.addEventListener('scroll', () => {
             if (pagerScrollFrame)
                 return;
