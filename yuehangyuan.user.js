@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.4
+// @version      11.0.5
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -398,6 +398,11 @@
             gap: 10px;
         }
 
+        .tm-setting-item:has(input:disabled),
+        .tm-setting-item:has(textarea:disabled) {
+            opacity: .45;
+        }
+
         .tm-setting-item label {
             font-size: 13px;
             font-weight: 500;
@@ -563,6 +568,7 @@
         normalReadSeconds: 25,
         fullReadMaxMinutes: 10,
         maxCommentLimit: 5000,
+        multiAccount: false,
         accountCount: 1,
         accountNames: '',
         autoLike: true,
@@ -768,8 +774,14 @@
     function isMultiRunActive() {
         return Boolean(gmGet('scriptEnabled', false) && gmGet('shouldRunMain', false));
     }
+    function isMultiAccountMode(settings = getSettings()) {
+        return Boolean(settings.multiAccount);
+    }
+    function shouldContinueMultiFlow() {
+        return isMultiAccountMode() || Boolean(ssGet('accountSwitch', null));
+    }
     function syncAccountIndexWithUsername() {
-        if (!currentUsername)
+        if (!currentUsername || !isMultiAccountMode())
             return;
         const names = getAccountNames();
         const index = names.indexOf(currentUsername);
@@ -837,9 +849,10 @@
         const now = Date.now();
         if (settingsCache && now - settingsCacheAt < 5000)
             return settingsCache;
+        const storedSettings = gmGet('globalSettings', {}) || {};
         settingsCache = {
             ...DEFAULT_SETTINGS,
-            ...gmGet('globalSettings', {}),
+            ...storedSettings,
         };
         const accountCount = Number(settingsCache.accountCount);
         settingsCache.accountCount = Number.isFinite(accountCount)
@@ -850,6 +863,9 @@
             ? Math.min(50, Math.max(1, Math.round(dailyLikesLimit)))
             : DEFAULT_SETTINGS.dailyLikesLimit;
         settingsCache.accountNames = String(settingsCache.accountNames || '');
+        settingsCache.multiAccount = storedSettings.multiAccount === undefined
+            ? settingsCache.accountCount > 1 || getAccountNames(settingsCache).length > 0
+            : Boolean(storedSettings.multiAccount);
         settingsCache.autoLike = Boolean(settingsCache.autoLike);
         settingsCacheAt = now;
         return settingsCache;
@@ -1568,8 +1584,12 @@
                         <h3>多账号与点赞</h3>
                         <div class="tm-settings-grid">
                             <div class="tm-setting-item">
+                                <label>多账号模式</label>
+                                <input type="checkbox" id="tm-multi-account" ${settings.multiAccount ? 'checked' : ''} style="transform:scale(1.3)">
+                            </div>
+                            <div class="tm-setting-item">
                                 <label>账号数量</label>
-                                <input type="number" id="tm-account-count" value="${settings.accountCount}" min="1" max="20">
+                                <input type="number" id="tm-account-count" value="${settings.accountCount}" min="1" max="20" ${settings.multiAccount ? '' : 'disabled'}>
                             </div>
                             <div class="tm-setting-item">
                                 <label>自动点赞</label>
@@ -1581,7 +1601,7 @@
                             </div>
                             <div class="tm-setting-item tm-setting-wide">
                                 <label>账号名单(每行一个用户名，可空)</label>
-                                <textarea id="tm-account-names" rows="3" placeholder="填了以名单数量为准，增删行即增删账号">${accountNamesText}</textarea>
+                                <textarea id="tm-account-names" rows="3" ${settings.multiAccount ? '' : 'disabled'} placeholder="填了以名单数量为准，增删行即增删账号">${accountNamesText}</textarea>
                             </div>
                         </div>
                     </div>
@@ -1618,7 +1638,7 @@
                         滚动采用随机步幅与短暂停顿，模拟自然阅读。<br>
                         队列来源：新帖(new) → 最新(latest)<br>
                         跳过回复≥N的帖：设为 0 表示不跳过任何帖子<br>
-                        多账号：每账号读完自动退出，通行密钥登录下一个；账号数量设 1 为单账号
+                        多账号模式开：每账号读完自动退出，通行密钥登录下一个；关：只读当前账号，不退出不切号
                     </p>
 
                     <div class="tm-btn-container">
@@ -1634,6 +1654,10 @@
         });
         document.getElementById('tm-auto-read').addEventListener('change', event => {
             document.getElementById('tm-full-read').disabled = !event.target.checked;
+        });
+        document.getElementById('tm-multi-account').addEventListener('change', event => {
+            document.getElementById('tm-account-count').disabled = !event.target.checked;
+            document.getElementById('tm-account-names').disabled = !event.target.checked;
         });
         document.getElementById('tm-config-overlay').addEventListener('click', event => {
             if (event.target.id === 'tm-config-overlay')
@@ -1653,6 +1677,8 @@
         return value;
     }
     function saveConfig() {
+        const previousMultiAccount = isMultiAccountMode();
+        const multiAccount = document.getElementById('tm-multi-account').checked;
         const postSeconds = readNumberInput('tm-post-interval', 2, 1, 120);
         const autoRead = document.getElementById('tm-auto-read').checked;
         gmSet('globalSettings', {
@@ -1667,6 +1693,7 @@
             normalReadSeconds: Math.round(readNumberInput('tm-normal-read-seconds', 25, 3, 300)),
             fullReadMaxMinutes: Math.round(readNumberInput('tm-full-read-max-minutes', 10, 1, 120)),
             maxCommentLimit: Math.round(readNumberInput('tm-max-comment-limit', 5000, 0, 100000)),
+            multiAccount,
             accountCount: Math.round(readNumberInput('tm-account-count', 1, 1, 20)),
             accountNames: document.getElementById('tm-account-names').value.trim(),
             autoLike: document.getElementById('tm-auto-like').checked,
@@ -1674,7 +1701,9 @@
         });
         settingsCache = null;
         document.getElementById('tm-config-overlay')?.remove();
-        showStatusFlash('设置已保存', 1800);
+        showStatusFlash(multiAccount !== previousMultiAccount && gmGet('scriptEnabled', false)
+            ? '设置已保存，多账号模式下轮生效'
+            : '设置已保存', 2200);
     }
     async function loadReadTopics() {
         await ensureAuthState();
@@ -2397,7 +2426,7 @@
         return false;
     }
     function waitAndTriggerPasskey(force = false) {
-        if (passkeyTimer)
+        if (passkeyTimer || !shouldContinueMultiFlow())
             return;
         if (!force && Date.now() - Number(ssGet('passkeyLastClickAt', 0) || 0) < 60000)
             return;
@@ -2826,7 +2855,7 @@
             const total = currentTasks.totalTopics;
             const done = total - currentTasks.remainingTopics;
             const elapsed = Math.round((Date.now() - currentTasks.stats.startTime) / 60000);
-            updateRunningStatus(`账号 ${getCurrentAcctIdx() + 1}/${getAccountTotal()} | ${done}/${total} 篇 | 赞 ${currentTasks.stats.likesGiven || 0} 次 | ${elapsed} 分钟`);
+            updateRunningStatus(`${currentTasks.multiAccount ? `账号 ${getCurrentAcctIdx() + 1}/${getAccountTotal()}` : '单账号'} | ${done}/${total} 篇 | 赞 ${currentTasks.stats.likesGiven || 0} 次 | ${elapsed} 分钟`);
             if (currentTasks.remainingTopics <= 0) {
                 await handleTaskDone(currentTasks);
                 return;
@@ -2884,7 +2913,10 @@
             stopNavigationGuard();
             resetReadingLocks();
             isResting = false;
-            if (!isMultiRunActive()) {
+            const multiAccount = tasks.multiAccount != null
+                ? Boolean(tasks.multiAccount)
+                : isMultiAccountMode(settings);
+            if (!multiAccount || !isMultiRunActive()) {
                 stopScriptFlags();
                 showStatusFlash(`完成 ${done} 篇，用时 ${elapsed} 分钟`, 3500);
                 return;
@@ -2957,7 +2989,8 @@
             lastActionTime = Date.now();
             let savedTasks = accountSsGet('tasks', null);
             if (savedTasks && (savedTasks.username !== currentUsername ||
-                (savedTasks.accountIndex != null && savedTasks.accountIndex !== getCurrentAcctIdx()))) {
+                ((savedTasks.multiAccount ?? settings.multiAccount) &&
+                    savedTasks.accountIndex != null && savedTasks.accountIndex !== getCurrentAcctIdx()))) {
                 accountSsSet('tasks', null);
                 accountSsSet('topicList', []);
                 accountSsSet('accumulatedTime', 0);
@@ -2972,6 +3005,8 @@
                 savedTasks.processingStart = null;
                 savedTasks.processingInstanceId = null;
                 savedTasks.retryCounts = savedTasks.retryCounts || {};
+                if (savedTasks.multiAccount == null)
+                    savedTasks.multiAccount = settings.multiAccount;
                 if (savedTasks.accountIndex == null)
                     savedTasks.accountIndex = getCurrentAcctIdx();
                 if (savedTasks.remainingLikes == null)
@@ -2991,7 +3026,7 @@
                 }
                 return;
             }
-            updateRunningStatus(`账号 ${getCurrentAcctIdx() + 1}/${getAccountTotal(settings)} 准备中...`);
+            updateRunningStatus(settings.multiAccount ? `账号 ${getCurrentAcctIdx() + 1}/${getAccountTotal(settings)} 准备中...` : '单账号准备中...');
             const queue = await buildQueue(settings.topicsToRead);
             if (!isBrowseRunActive(runId)) {
                 updateRunningStatus(null);
@@ -2999,8 +3034,9 @@
             }
             if (queue.length === 0) {
                 if (gmGet('scriptEnabled', false))
-                    showStatusFlash('无可用帖子，准备切换账号', 2200);
+                    showStatusFlash(settings.multiAccount ? '无可用帖子，准备切换账号' : '无可用帖子', 2200);
                 await handleTaskDone({
+                    multiAccount: settings.multiAccount,
                     username: currentUsername,
                     totalTopics: settings.topicsToRead,
                     remainingTopics: settings.topicsToRead,
@@ -3012,6 +3048,7 @@
             accountSsSet('accumulatedTime', accumulatedTime);
             accountSsSet('tasks', {
                 username: currentUsername,
+                multiAccount: settings.multiAccount,
                 accountIndex: getCurrentAcctIdx(),
                 totalTopics: settings.topicsToRead,
                 remainingTopics: settings.topicsToRead,
@@ -3050,6 +3087,13 @@
         updateSwitchButtonState();
         if (!isAuthenticated()) {
             ssSet('autoRunning', false);
+            if (!isMultiAccountMode()) {
+                gmSet('scriptEnabled', false);
+                gmSet('shouldRunMain', false);
+                updateSwitchButtonState();
+                showStatusFlash('单账号模式：请先登录再启动', 3000);
+                return;
+            }
             showStatusFlash('请完成通行密钥登录', 3000);
             if (isLoginPage())
                 waitAndTriggerPasskey(true);
@@ -3057,13 +3101,19 @@
                 location.href = 'https://linux.do/login';
             return;
         }
-        syncAccountIndexWithUsername();
-        if (getCurrentAcctIdx() >= getAccountTotal()) {
+        if (isMultiAccountMode()) {
+            syncAccountIndexWithUsername();
+            if (getCurrentAcctIdx() >= getAccountTotal()) {
+                gmSet('accountIndex', 0);
+                showStatusFlash('🔄 已重置，从第一个账号开始', 2200);
+            }
+        }
+        else {
             gmSet('accountIndex', 0);
-            showStatusFlash('🔄 已重置，从第一个账号开始', 2200);
+            ssSet('accountSwitch', null);
         }
         ssSet('autoRunning', true);
-        showStatusFlash('脚本已启动', 1800);
+        showStatusFlash(isMultiAccountMode() ? '脚本已启动（多账号模式）' : '脚本已启动（单账号模式）', 1800);
         setTimeout(() => {
             if (isBrowseRunActive(runId))
                 startSingleTask();
@@ -3084,7 +3134,7 @@
         if (accountSwitchRunning)
             return;
         if (isLoginPage() || !isAuthenticated()) {
-            if (isMultiRunActive()) {
+            if (isMultiRunActive() && shouldContinueMultiFlow()) {
                 if (isLoginPage())
                     waitAndTriggerPasskey();
                 else if (!location.pathname.startsWith(CF_CONFIG.CHALLENGE_PATH))
@@ -3235,7 +3285,7 @@
         scheduleChallengeCheck(0);
         await ensureAuthState(true);
         if (isLoginPage() || !isAuthenticated()) {
-            if (isMultiRunActive()) {
+            if (isMultiRunActive() && shouldContinueMultiFlow()) {
                 if (isLoginPage())
                     waitAndTriggerPasskey();
                 else if (!location.pathname.startsWith(CF_CONFIG.CHALLENGE_PATH))
