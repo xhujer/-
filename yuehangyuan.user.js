@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.15
+// @version      11.0.16
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -285,9 +285,9 @@
         #tm-config-overlay {
             position: fixed;
             inset: 0;
-            background: rgba(24,24,32,.34);
-            -webkit-backdrop-filter: blur(16px) saturate(180%);
-            backdrop-filter: blur(16px) saturate(180%);
+            background: rgba(20,20,28,.20);
+            -webkit-backdrop-filter: blur(10px) saturate(160%);
+            backdrop-filter: blur(10px) saturate(160%);
             z-index: 99998;
             display: flex;
             align-items: center;
@@ -301,16 +301,17 @@
             --lg-text: #1d1d1f;
             --lg-sub: rgba(60,60,67,.72);
             --lg-panel: rgba(250,250,252,.66);
+            --lg-panel-strong: rgba(255,255,255,.82);
             --lg-rim: linear-gradient(145deg, rgba(255,255,255,.95), rgba(255,255,255,.18) 32%, rgba(255,255,255,.08) 58%, rgba(255,255,255,.55));
             --lg-section: rgba(255,255,255,.96);
             --lg-section-border: rgba(17,17,20,.075);
             --lg-item: rgba(17,17,20,.05);
             --lg-item-border: rgba(17,17,20,.075);
-            --lg-field: rgba(17,17,20,.08);
+            --lg-field: rgba(17,17,20,.06);
             --lg-field-border: rgba(17,17,20,.075);
             --lg-highlight: rgba(255,255,255,.9);
             --lg-btn-secondary: rgba(17,17,20,.05);
-            --lg-glow: radial-gradient(260px 200px at 8% -4%, rgba(120,170,255,.20), transparent 70%), radial-gradient(240px 190px at 96% 2%, rgba(255,170,210,.16), transparent 70%), radial-gradient(280px 220px at 50% 108%, rgba(150,230,200,.14), transparent 70%);
+            --lg-glow: radial-gradient(340px 260px at 8% -4%, rgba(120,170,255,.13), transparent 70%), radial-gradient(320px 250px at 96% 2%, rgba(255,170,210,.10), transparent 70%), radial-gradient(360px 280px at 50% 108%, rgba(150,230,200,.08), transparent 70%);
             position: relative;
             background-image: var(--lg-glow), linear-gradient(var(--lg-panel), var(--lg-panel));
             -webkit-backdrop-filter: blur(18px) saturate(180%) brightness(1.03);
@@ -321,7 +322,7 @@
             box-shadow: 0 10px 34px rgba(20,20,28,.13), 0 2px 8px rgba(20,20,28,.07), inset 0 1px 0 rgba(255,255,255,.9), inset 0 -1px 0 rgba(255,255,255,.35), inset 1px 0 0 rgba(255,255,255,.45), inset -1px 0 0 rgba(255,255,255,.45);
             width: 430px;
             max-width: 92vw;
-            height: min(600px, 84vh);
+            height: min(620px, 86vh);
             display: flex;
             flex-direction: column;
             overflow: hidden;
@@ -353,6 +354,7 @@
             --lg-text: #fff;
             --lg-sub: rgba(235,235,245,.68);
             --lg-panel: rgba(26,26,30,.62);
+            --lg-panel-strong: rgba(38,38,44,.78);
             --lg-rim: linear-gradient(145deg, rgba(255,255,255,.42), rgba(255,255,255,.10) 32%, rgba(255,255,255,.04) 58%, rgba(255,255,255,.28));
             --lg-section: rgba(28,28,32,.92);
             --lg-section-border: rgba(255,255,255,.10);
@@ -362,7 +364,7 @@
             --lg-field-border: rgba(255,255,255,.10);
             --lg-highlight: rgba(255,255,255,.20);
             --lg-btn-secondary: rgba(255,255,255,.10);
-            --lg-glow: radial-gradient(260px 200px at 8% -4%, rgba(120,170,255,.16), transparent 70%), radial-gradient(240px 190px at 96% 2%, rgba(255,170,210,.12), transparent 70%), radial-gradient(280px 220px at 50% 108%, rgba(150,230,200,.10), transparent 70%);
+            --lg-glow: radial-gradient(340px 260px at 8% -4%, rgba(120,170,255,.10), transparent 70%), radial-gradient(320px 250px at 96% 2%, rgba(255,170,210,.08), transparent 70%), radial-gradient(360px 280px at 50% 108%, rgba(150,230,200,.06), transparent 70%);
             -webkit-backdrop-filter: blur(18px) saturate(150%) brightness(1.12);
             backdrop-filter: blur(18px) saturate(150%) brightness(1.12);
             box-shadow: 0 14px 40px rgba(0,0,0,.52), inset 0 1px 0 rgba(255,255,255,.20), inset 0 -1px 0 rgba(255,255,255,.08), inset 1px 0 0 rgba(255,255,255,.10), inset -1px 0 0 rgba(255,255,255,.10);
@@ -376,7 +378,6 @@
             letter-spacing: .2px;
             color: var(--lg-text);
             text-align: center;
-            text-shadow: 0 1px 2px rgba(255,255,255,.5), 0 0 12px rgba(255,255,255,.35);
         }
 
         .tm-settings-section {
@@ -406,8 +407,8 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 11px 2px;
-            min-height: 30px;
+            padding: 8.5px 2px;
+            min-height: 28px;
             border-bottom: 1px solid var(--lg-section-border);
             gap: 12px;
         }
@@ -429,7 +430,7 @@
         }
 
         .tm-setting-item input[type="number"] {
-            width: 66px;
+            width: 64px;
             padding: 6px 8px;
             background: var(--lg-field) !important;
             border: 1px solid var(--lg-field-border) !important;
@@ -481,7 +482,7 @@
 
         .tm-setting-item input[type="checkbox"]:checked {
             background: #3291FF;
-            box-shadow: inset 0 1px 3px rgba(0,0,0,.12), inset 0 0 0 1px rgba(255,255,255,.3), 0 2px 10px rgba(50,145,255,.35);
+            box-shadow: inset 0 1px 3px rgba(0,0,0,.12), inset 0 0 0 1px rgba(255,255,255,.3);
         }
 
         .tm-setting-item input[type="checkbox"]:checked::after {
@@ -534,7 +535,7 @@
             display: flex;
             width: min(300px, 78%);
             padding: 4px;
-            background: var(--lg-panel);
+            background: var(--lg-panel-strong);
             -webkit-backdrop-filter: blur(18px) saturate(180%) brightness(1.03);
             backdrop-filter: blur(18px) saturate(180%) brightness(1.03);
             border: 1px solid transparent;
@@ -563,7 +564,7 @@
             width: calc((100% - 8px) / 3);
             height: calc(100% - 8px);
             border-radius: 999px;
-            background: rgba(17,17,20,.07);
+            background: rgba(17,17,20,.10);
             box-shadow: inset 0 1px 0 rgba(255,255,255,.65);
             transform: translateX(calc(var(--pager-index) * 100%));
             transition: transform .38s cubic-bezier(.3,1.25,.4,1);
@@ -656,7 +657,7 @@
         .tm-btn-primary {
             background: #111114;
             border-color: rgba(255,255,255,.35);
-            box-shadow: 0 8px 22px rgba(17,17,20,.28), inset 0 1px 0 rgba(255,255,255,.28);
+            box-shadow: 0 4px 14px rgba(17,17,20,.18), inset 0 1px 0 rgba(255,255,255,.28);
             color: #fff;
         }
         .tm-btn-primary:hover { filter: brightness(1.25); }
