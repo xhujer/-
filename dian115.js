@@ -129,7 +129,7 @@
       const h = baseHeaders("/me/signin");
       h["Content-Type"] = "application/json"; h["x-portal-browser-proof"] = proof;
       const sess = await req("POST", "/api/portal/auth/browser-session", h,
-        JSON.stringify({ public_jwk: { kty: "EC", crv: "P-256", x: b64url(bigTo32(pub.x)), y: b64url(bigTo32(pub.y)) } }));
+        JSON.stringify({ public_jwk: { kty: "EC", crv: "P-256", x: b64url(bigTo32(pub.x)), y: b64url(bigTo32(pub.y)) }, signature_version: 2 }));
       setCookies(sess.headers, jar);
       if (sess.json && sess.json.server_time_ms) offsetMs = Number(sess.json.server_time_ms) - Date.now();
       if (sess.json && sess.json.session_id) sessionId = String(sess.json.session_id);
@@ -137,11 +137,12 @@
     }
     function signed(method, path, ref) {
       const ts = String(Date.now() + offsetMs), nonce = b64url(randBytes(24));
-      const canonical = "portal-browser-request/v1\n" + method + "\n" + path + "\n" + ts + "\n" + nonce;
+      const canonical = sessionId
+        ? "portal-browser-request/v2\n" + sessionId + "\n" + method + "\n" + path + "\n" + ts + "\n" + nonce
+        : "portal-browser-request/v1\n" + method + "\n" + path.split("?")[0] + "\n" + ts + "\n" + nonce;
       const h = baseHeaders(ref);
       h["x-portal-browser-proof"] = proof;
-      h["x-portal-browser-version"] = "2";
-      if (sessionId) h["x-portal-browser-session"] = sessionId;
+      if (sessionId) { h["x-portal-browser-version"] = "2"; h["x-portal-browser-session"] = sessionId; }
       h["x-portal-browser-ts"] = ts; h["x-portal-browser-nonce"] = nonce;
       h["x-portal-browser-sig"] = b64url(ecSign(priv, utf8(canonical)));
       return h;
