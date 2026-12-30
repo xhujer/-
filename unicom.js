@@ -1,13 +1,12 @@
 // 中国联通 Loon 版 v1.0.0（移植自 Python v1.2.1）
 // 账号：插件设置填 Token#AppId，多账号 & 分隔；或开「获取Cookie」打开联通 App 自动抓取
 const CFG = {
-  enable_sign:true, enable_ltzf:true, enable_ttlxj:true, enable_ttxc:true,
-  enable_market:true, enable_jfmall:true, enable_security:true, enable_ltyp:true,
+  enable_sign:true, enable_ttxc:true,
+  enable_market:true, enable_security:true, enable_ltyp:true,
   enable_aiting:true, enable_wostore:true, enable_regional:true, enable_kcard:true,
   enable_customer_day:true, enable_woread:false,
   sign_config:{run_grab_coupon:false}, grabAmount:'5',
   market_config:{run_task:true,run_draw:true,run_claim:true},
-  jfmall_config:{run_claim:true,run_draw:true,run_points:true},
   regional_config:{run_ah_friday:true},
   ttxcBaseUrl:'https://epay.10010.com/cu-ca-game-front',
   ttxcAppBaseUrl:'https://epay.10010.com/cu-ca-app-front',
@@ -900,7 +899,7 @@ async function signTaskMain(u) {
 }
 
 // ===== part-market.js =====
-// part-market.js — 联通祝福(wocare) / 权益超市(market) / 积分商城(jfmall)
+// part-market.js — 权益超市(market)
 // 移植自 1.py 行 1182-2010（常量/openPlatLineNew/ltzf 入口/领奖记录查询取自同文件相应定义）。
 // 依赖主文件: log, sleep, req, form, qs, md5, hmacSha256hex, CFG, maskPhone
 // 账号 u: u.index, u.token, u.appId, u.mobile, u.cookies, u.log(msg), u.notifyLogs
@@ -908,13 +907,6 @@ async function signTaskMain(u) {
 var MK_MARKET_UA = "Dalvik/2.1.0 (Linux; U; Android 12; Mi 10 Pro MIUI/21.11.3);unicom{version:android@11.0802}";
 var MK_MARKET_H5_UA = "Mozilla/5.0 (Linux; Android 10; MI 8 Build/QKQ1.190828.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.7499.146 Mobile Safari/537.36; unicom{version:android@11.0802,desmobile:0};devicetype{deviceBrand:Xiaomi,deviceModel:MI 8}";
 var MK_APP_VERSION = "android@11.0802";
-var MK_WOCARE = {
-  serviceLife: "wocareMBHServiceLife1",
-  anotherApiKey: "beea1c7edf7c4989b2d3621c4255132f",
-  anotherEncryptionKey: "f4cd4ffeb5554586acf65ba7110534f5",
-  minRetries: "1"
-};
-
 // ---------- 通用小工具（mk_ 前缀避免与主文件/其它 part 冲突） ----------
 function mk_log(u, msg, notify) {
   if (u && typeof u.log === "function") u.log(msg); else log(msg);
@@ -1081,224 +1073,6 @@ async function mk_openPlatLineNew(u, toUrl) {
     }
   }
   return null;
-}
-
-// ================= 联通祝福 wocare =================
-function mk_wocareBody(apiCode, requestData) {
-  var ts = mk_ts17();
-  var body = {
-    version: MK_WOCARE.minRetries,
-    apiCode: apiCode,
-    channelId: MK_WOCARE.anotherApiKey,
-    transactionId: ts + mk_randStr(6, "0123456789"),
-    timeStamp: ts,
-    messageContent: mk_b64Encode(JSON.stringify(requestData || {}))
-  };
-  var arr = Object.keys(body).sort().map(function (k) { return k + "=" + body[k]; });
-  arr.push("sign=" + MK_WOCARE.anotherEncryptionKey);
-  body.sign = md5(arr.join("&"));
-  return body;
-}
-async function mk_wocareApi(u, apiCode, requestData) {
-  try {
-    var r = await req("POST", "https://wocare.unisk.cn/api/v1/" + apiCode,
-      mk_withCookie(u, { "Content-Type": "application/x-www-form-urlencoded" }),
-      form(mk_wocareBody(apiCode, requestData)));
-    mk_absorb(u, r);
-    var result = mk_json(r);
-    if (!result) return null;
-    if (result.messageContent) {
-      try {
-        var content = String(result.messageContent).replace(/[\n\r ]/g, "").replace(/-/g, "+").replace(/_/g, "/");
-        var miss = content.length % 4;
-        if (miss) content += "====".slice(0, 4 - miss);
-        var decodedStr;
-        try { decodedStr = mk_b64DecodeToStr(content); } catch (e) { decodedStr = "{}"; }
-        var decoded;
-        try { decoded = JSON.parse(decodedStr); }
-        catch (e) {
-          try { decoded = JSON.parse(decodedStr.replace(/[\x00-\x1f\x7f]/g, "")); }
-          catch (e2) { decoded = {}; }
-        }
-        if (decoded && typeof decoded === "object" && !Array.isArray(decoded)) {
-          result.data = ("data" in decoded) ? decoded.data : decoded;
-          if ("resultMsg" in decoded) result.resultMsg = decoded.resultMsg;
-          if ("resultCode" in decoded) result.resultCode = decoded.resultCode;
-        }
-      } catch (e) {
-        mk_log(u, "联通祝福: 解析返回失败: " + e);
-      }
-    }
-    return result;
-  } catch (e) {
-    mk_log(u, "wocare_api 异常: " + e);
-    return null;
-  }
-}
-async function mk_wocareLoginmbh(u, sid) {
-  try {
-    var result = await mk_wocareApi(u, "loginmbh",
-      { sid: sid, channelType: MK_WOCARE.serviceLife, apiCode: "loginmbh" });
-    if (!result) return null;
-    if (String(result.resultCode || "-1") === "0000") {
-      mk_log(u, "联通祝福: 登录成功");
-      return (result.data || {}).token;
-    }
-    mk_log(u, "联通祝福: 登录失败[" + (result.resultCode || "-1") + "]: " + (result.resultMsg || result.resultDesc || ""));
-  } catch (e) { mk_log(u, "wocare_loginmbh 异常: " + e); }
-  return null;
-}
-async function mk_wocareGetToken(u, ticket) {
-  try {
-    var params = {
-      channelType: MK_WOCARE.serviceLife, type: "02", ticket: ticket,
-      version: MK_APP_VERSION, timestamp: mk_ts17(), desmobile: u.mobile,
-      num: "0", postage: mk_randStr(32), homePage: "home",
-      duanlianjieabc: "qAz2m", userNumber: u.mobile
-    };
-    // 需 req 不跟随重定向才能拿到 302 Location（Python allow_redirects=False）
-    // unisk.cn 只发必要 cookie，避免全量 10010 cookie 跨域导致连接被拒(status=0)
-    var wc = [];
-    ["TOKENID_COOKIE", "UNICOM_TOKENID", "sdkuuid"].forEach(function (n) {
-      var v = mk_cookieVal(u, n); if (v) wc.push(n + "=" + v);
-    });
-    var wh = mk_withCookie(u, {}); if (wc.length) wh.Cookie = wc.join("; "); else delete wh.Cookie;
-    var r = await req("GET", "https://wocare.unisk.cn/mbh/getToken?" + qs(params), wh, null);
-    if ((!r || !r.status) && r && r.error) {
-      mk_log(u, "联通祝福: getToken 无响应(" + r.error + ")，无Cookie重试");
-      var wh2 = mk_withCookie(u, {}); delete wh2.Cookie;
-      r = await req("GET", "https://wocare.unisk.cn/mbh/getToken?" + qs(params), wh2, null);
-    }
-    mk_absorb(u, r);
-    if (r && r.status === 302) {
-      var location = mk_header(r, "Location");
-      if (location) {
-        var q = mk_parseQuery(location), sid = q.sid;
-        if (!sid && q.uuid) { sid = q.uuid; mk_log(u, "联通祝福: 未找到sid，使用uuid替代: " + sid); }
-        if (sid) return await mk_wocareLoginmbh(u, sid);
-        mk_log(u, "联通祝福: 没有获取到sid或uuid, Location: " + location);
-      } else mk_log(u, "联通祝福: 没有获取到location");
-    } else mk_log(u, "联通祝福: 获取sid失败[" + (r && r.status) + "]" + (r && r.error ? " error=" + r.error : ""));
-  } catch (e) { mk_log(u, "wocare_getToken 异常: " + e); }
-  return null;
-}
-async function mk_wocareCompleteTask(u, token, activity, task, taskStep) {
-  taskStep = taskStep || "1";
-  try {
-    var action = taskStep === "1" ? "领取任务" : "完成任务";
-    var result = await mk_wocareApi(u, "completeTask", {
-      token: token, channelType: MK_WOCARE.serviceLife, task: task.id,
-      taskStep: taskStep, type: activity.id, apiCode: "completeTask"
-    }) || {};
-    if (String(result.resultCode || "-1") === "0000") {
-      mk_log(u, "联通祝福: " + action + "[" + (task.title || "") + "]成功");
-      if (taskStep === "1") { await sleep(1000); await mk_wocareCompleteTask(u, token, activity, task, "4"); }
-    } else {
-      mk_log(u, "联通祝福: [" + activity.name + "]" + action + "[" + (task.title || "") + "]失败[" +
-        (result.resultCode || "-1") + "]: " + (result.resultMsg || result.resultDesc || ""));
-    }
-  } catch (e) { mk_log(u, "wocare_completeTask 异常: " + e); }
-}
-async function mk_wocareGetDrawTask(u, token, activity) {
-  try {
-    var result = await mk_wocareApi(u, "getDrawTask", {
-      token: token, channelType: MK_WOCARE.serviceLife, type: activity.id, apiCode: "getDrawTask"
-    }) || {};
-    if (String(result.resultCode || "-1") === "0000") {
-      var taskList = (result.data || {}).taskList || [];
-      if (taskList.length) {
-        mk_log(u, "联通祝福: [" + activity.name + "] 查询到 " + taskList.length + " 个任务");
-        for (var i = 0; i < taskList.length; i++) {
-          var ts = taskList[i].taskStatus;
-          if (String(ts) === "0" || !ts) await mk_wocareCompleteTask(u, token, activity, taskList[i]);
-        }
-      }
-    } else {
-      mk_log(u, "联通祝福: [" + activity.name + "]查询任务失败[" + (result.resultCode || "-1") + "]: " +
-        (result.resultMsg || result.resultDesc || ""));
-    }
-  } catch (e) { mk_log(u, "wocare_getDrawTask 异常: " + e); }
-}
-async function mk_wocareLuckDraw(u, token, activity, activeModuleGroupId) {
-  try {
-    var result = await mk_wocareApi(u, "luckDraw", {
-      token: token, channelType: MK_WOCARE.serviceLife,
-      zActiveModuleGroupId: activeModuleGroupId, type: activity.id, apiCode: "luckDraw"
-    }) || {};
-    var msg = result.resultMsg || result.resultDesc || "";
-    if (String(result.resultCode || "-1") === "0000") {
-      var data = result.data || {};
-      if (String(data.resultCode || "-1") === "0000") {
-        var prize = (data.data || {}).prize || {};
-        mk_log(u, "联通祝福: [" + activity.name + "]抽奖: " + (prize.prizeName || "") + "[" + (prize.prizeDesc || "") + "]", true);
-      } else if (String(msg).toLowerCase() === "success") {
-        mk_log(u, "联通祝福: [" + activity.name + "] 未中奖 (继续努力)");
-      } else mk_log(u, "联通祝福: [" + activity.name + "] 抽奖并未中奖: " + msg);
-    } else if (String(msg).toLowerCase() === "success") {
-      mk_log(u, "联通祝福: [" + activity.name + "] 未中奖 (继续努力)");
-    } else {
-      mk_log(u, "联通祝福: [" + activity.name + "] 抽奖异常[" + (result.resultCode || "-1") + "]: " + msg);
-    }
-  } catch (e) { mk_log(u, "wocare_luckDraw 异常: " + e); }
-}
-async function mk_wocareLoadInit(u, token, activity) {
-  try {
-    var result = await mk_wocareApi(u, "loadInit", {
-      token: token, channelType: MK_WOCARE.serviceLife, type: activity.id, apiCode: "loadInit"
-    }) || {};
-    if (String(result.resultCode || "-1") === "0000") {
-      var data = result.data || {}, drawCount = 0;
-      if (activity.id === 2) { if (!((data.data || {}).isPartake || 0)) drawCount = 1; }
-      else if (activity.id === 3) drawCount = mk_safeInt(data.raffleCountValue, 0);
-      else if (activity.id === 4) drawCount = mk_safeInt(data.mhRaffleCountValue, 0);
-      mk_log(u, drawCount > 0
-        ? "联通祝福: [" + activity.name + "] 可抽奖次数 " + drawCount
-        : "联通祝福: [" + activity.name + "] 今日已无抽奖机会");
-      while (drawCount > 0) {
-        await sleep(2000);
-        await mk_wocareLuckDraw(u, token, activity, data.zActiveModuleGroupId);
-        drawCount--;
-      }
-    } else {
-      mk_log(u, "联通祝福: [" + activity.name + "]查询活动失败[" + (result.resultCode || "-1") + "]: " +
-        (result.resultMsg || result.resultDesc || ""));
-    }
-  } catch (e) { mk_log(u, "wocare_loadInit 异常: " + e); }
-}
-async function ltzfTask(u) {
-  mk_log(u, "==== 联通祝福 ====");
-  try { await req("HEAD", "https://wocare.unisk.cn", {}, null); }
-  catch (e) { mk_log(u, "联通祝福: 沃关怀请求超时或连接失败，本轮跳过"); return; }
-  var targetUrl = "https://wocare.unisk.cn/mbh/getToken?" + qs({
-    channelType: MK_WOCARE.serviceLife, homePage: "home", duanlianjieabc: "qAz2m"
-  });
-  var res = await mk_openPlatLineNew(u, targetUrl);
-  if (!res || !res.ticket) { mk_log(u, "联通祝福: 获取Ticket失败"); return; }
-  var token = await mk_wocareGetToken(u, res.ticket);
-  if (!token) { mk_log(u, "联通祝福: 获取Wocare Token失败"); return; }
-  // getSpecificityBanner: 动态活动先跑一遍
-  try {
-    var bannerRes = await mk_wocareApi(u, "getSpecificityBanner", { token: token, apiCode: "getSpecificityBanner" }) || {};
-    if (String(bannerRes.resultCode || "-1") === "0000") {
-      var bannerList = Array.isArray(bannerRes.data) ? bannerRes.data : [];
-      if (!bannerList.length) mk_log(u, "联通祝福: 获取动态 Banner 列表为空，接口明细: " + JSON.stringify(bannerRes));
-      for (var i = 0; i < bannerList.length; i++) {
-        var b = bannerList[i];
-        if (String(b.activityStatus) === "0" && String(b.isDeleted) === "0") {
-          await mk_wocareGetDrawTask(u, token, b);
-          await mk_wocareLoadInit(u, token, b);
-        }
-      }
-    } else {
-      mk_log(u, "联通祝福: 进入活动失败[" + (bannerRes.resultCode || "-1") + "]: " + (bannerRes.resultMsg || bannerRes.resultDesc || ""));
-    }
-  } catch (e) { mk_log(u, "wocare_getSpecificityBanner 异常: " + e); }
-  // 固定三活动再跑一遍（与 Python ltzf_task 一致，可能与 banner 重复）
-  var activities = [{ name: "星座配对", id: 2 }, { name: "大转盘", id: 3 }, { name: "盲盒抽奖", id: 4 }];
-  for (var j = 0; j < activities.length; j++) {
-    await mk_wocareGetDrawTask(u, token, activities[j]);
-    await mk_wocareLoadInit(u, token, activities[j]);
-  }
 }
 
 // ================= 权益超市 market =================
@@ -1481,37 +1255,6 @@ async function mk_marketDoShareList(u, shareList, userToken) {
     await sleep(2000);
   }
 }
-async function mk_marketWatering(u, userToken, queryOnly) {
-  var base = "https://backward.bol.wo.cn/prod-api/";
-  var headers = mk_marketHeaders(userToken);
-  headers.Origin = "https://contact.bol.wo.cn";
-  headers.Referer = "https://contact.bol.wo.cn/";
-  try {
-    var status = mk_json(await req("GET",
-      base + "promotion/activityTask/getMultiCycleProcess?" + qs({ activityId: 13 }),
-      mk_withCookie(u, headers), null)) || {};
-    if (status.code !== 200) { mk_log(u, "权益超市浇花: " + mk_summary(status)); return; }
-    var data = status.data || {};
-    var done = mk_safeInt(data.triggeredTime, 0), total = mk_safeInt(data.triggerTime, 0);
-    mk_log(u, "权益超市浇花: " + done + "/" + total);
-    if (queryOnly || total <= 0 || done >= total ||
-        String(data.createDate || "").split(" ")[0] === mk_today()) return;
-    var loginId = String(mk_parseJwt(userToken).loginId || "");
-    if (!loginId) return;
-    for (var attempt = 0; attempt < 5; attempt++) {
-      var stamp = String(Date.now()), checkKey = "Y1mN8fNYktY0";
-      var message = "td:433:tp" + checkKey + "td:334:et" + loginId + "td:334:et" + stamp + "td:334:et";
-      headers["X-Signature"] = mk_hmacB64(loginId, message);
-      var result = mk_json(await req("POST",
-        base + "promotion/activityTaskShare/checkWatering?" +
-          qs({ xbsosjl: checkKey, timeVerRan: stamp, diceid: loginId }),
-        mk_withCookie(u, headers), "{}")) || {};
-      if (result.code === 200) { mk_log(u, "权益超市: 浇花成功"); return; }
-      mk_log(u, "权益超市浇花: " + mk_summary(result));
-      if (attempt < 4) await sleep(3000);
-    }
-  } catch (e) { mk_log(u, "权益超市浇花异常: " + (e && e.name || e)); }
-}
 async function mk_marketPoints(u, userToken, queryOnly) {
   var base = "https://backward.bol.wo.cn/prod-api/";
   var jf = "https://m.jf.10010.com/jf-external-application/";
@@ -1632,7 +1375,6 @@ async function marketTask(u) {
   var mc = (typeof CFG !== "undefined" && CFG && CFG.market_config) || {};
   var runTask = mc.run_task !== false, runDraw = mc.run_draw !== false, runClaim = mc.run_claim !== false;
   if (runTask) {
-    await mk_marketWatering(u, userToken, false);
     await mk_marketPoints(u, userToken, false);
     var ecsToken = u.ecs_token || u.ecsToken || mk_cookieVal(u, "ecs_token");
     if (ecsToken) {
@@ -1650,172 +1392,6 @@ async function marketTask(u) {
   await mk_marketRecords(u, userToken, false);
   await mk_marketRecords(u, userToken, true);
 }
-
-// ================= 积分商城 jfmall =================
-function mk_jfHeaders() {
-  return {
-    "User-Agent": MK_MARKET_H5_UA,
-    "Content-Type": "application/x-www-form-urlencoded",
-    "Accept": "application/json, text/plain, */*",
-    "Origin": "https://img.client.10010.com",
-    "Referer": "https://img.client.10010.com/"
-  };
-}
-function mk_jfData(response) {
-  if (!response || typeof response !== "object" || ["0", "0000"].indexOf(String(response.code)) < 0) return null;
-  return response.data != null ? response.data : response.resdata;
-}
-async function mk_jfCall(u, action, version, activity, extra) {
-  var payload = Object.assign({}, activity, extra || {});
-  var r = await req("POST",
-    "https://activity.10010.com/welfare-mall-front/ninePalaceGrid/" + action + "/" + version,
-    mk_withCookie(u, mk_jfHeaders()),
-    form({ params: JSON.stringify(payload) }));
-  if (!r) return {};
-  var j = mk_json(r);
-  if (!j) { mk_log(u, "积分商城: " + action + " 非JSON响应 HTTP " + r.status); return {}; }
-  return j;
-}
-async function mk_jfPoints(u) {
-  var r = await req("POST", "https://activity.10010.com/welfare-mall-front/mobile/show/bj2205/v2/1",
-    mk_withCookie(u, mk_jfHeaders()), form({ position: "123", isTermShow: "1" }));
-  if (!r) return null;
-  var data = mk_jfData(mk_json(r));
-  if (data && typeof data === "object") {
-    var items = data.data || [];
-    for (var i = 0; i < items.length; i++)
-      if (items[i].name === "总可用积分") return mk_safeInt(items[i].number, -1);
-  }
-  return null;
-}
-async function mk_jfClaim(u, activity) {
-  var response = await mk_jfCall(u, "queryTaskInfo", "v2", activity);
-  var data = mk_jfData(response);
-  if (!data || typeof data !== "object") {
-    mk_log(u, "积分商城领取: 查询失败 " + mk_summary(response)); return;
-  }
-  if (String(data.acState) !== "2") {
-    mk_log(u, "积分商城领取: 活动状态 " + data.acState + "，跳过"); return;
-  }
-  var acted = false, tasks = data.tasks || [];
-  for (var i = 0; i < tasks.length; i++) {
-    var task = tasks[i], name = task.taskName || "积分领取";
-    var stock = ["true", "1"].indexOf(String(task.isStock).toLowerCase()) >= 0;
-    if (String(task.isClaimed) === "3" || !stock || !task.taskId) {
-      mk_log(u, "积分商城: " + name + " 已领取或无库存"); continue;
-    }
-    var result = await mk_jfCall(u, "doTaskInfo", "v1", activity, { taskId: task.taskId });
-    if (["0", "0000"].indexOf(String(result.code)) >= 0) {
-      acted = true;
-      mk_log(u, "积分商城: " + name + " 领取成功", true);
-    } else {
-      mk_log(u, "积分商城: " + name + " 领取失败 " + mk_summary(result));
-      if (!result || ["1120", "1129"].indexOf(String(result.code)) >= 0) break;
-    }
-  }
-  if (acted) {
-    await sleep(1000);
-    var fresh = mk_jfData(await mk_jfCall(u, "queryTaskInfo", "v2", activity)) || {};
-    (fresh.tasks || []).forEach(function (t) {
-      mk_log(u, "积分商城回查: " + t.taskName + " isClaimed=" + t.isClaimed);
-    });
-  }
-}
-async function mk_jfDraw(u, activity, paid) {
-  var label = paid ? "积分抽奖" : "九宫格";
-  var response = await mk_jfCall(u, "findActivity", "v1", activity);
-  var info = mk_jfData(response);
-  if (!info || typeof info !== "object") {
-    mk_log(u, "积分商城" + label + ": 活动查询失败 " + mk_summary(response)); return;
-  }
-  if (String(info.acState) !== "2" || String(info.isTarget).toLowerCase() !== "true") {
-    mk_log(u, "积分商城" + label + ": 状态 " + info.acState + "，目标资格 " + info.isTarget + "，跳过"); return;
-  }
-  var consumes = String(info.luckType) === "1";
-  if (consumes !== !!paid) { mk_log(u, "积分商城" + label + ": 活动消耗类型已变化，跳过"); return; }
-  var countData = mk_jfData(await mk_jfCall(u, "findLotteryCount", "v1", activity));
-  if (!countData || typeof countData !== "object") {
-    mk_log(u, "积分商城" + label + ": 次数查询失败"); return;
-  }
-  var count = Math.max(0, mk_safeInt(countData.drawCount, 0));
-  var cfg = (typeof CFG !== "undefined" && CFG) || {};
-  var limit = paid ? Math.max(0, mk_safeInt(cfg.jfPointMax != null ? cfg.jfPointMax : 3, 3)) : 3;
-  var todo = Math.min(count, limit);
-  var cost = paid ? mk_safeInt(info.consumptionIntegral, 10) : 0;
-  if (paid) {
-    var points = await mk_jfPoints(u);
-    if (points == null || points < 0 || cost <= 0) {
-      mk_log(u, "积分商城: 积分余额或消耗查询失败，跳过积分抽奖"); return;
-    }
-    var reserve = Math.max(0, mk_safeInt(cfg.jfPointKeep, 0));
-    todo = Math.min(todo, Math.max(0, Math.floor((points - reserve) / cost)));
-    mk_log(u, "积分商城: 可用积分 " + points + "，单次消耗 " + cost + "，本轮最多 " + todo + " 次");
-  } else mk_log(u, "积分商城九宫格: 剩余 " + count + " 次，本轮最多 " + todo + " 次");
-  var imei = mk_cookieVal(u, "devicedId") || mk_cookieVal(u, "d_deviceCode") ||
-    u.unicomTokenId || mk_randStr(32);
-  for (var index = 0; index < todo; index++) {
-    var seq = mk_uuid().replace(/-/g, "");
-    var params = { reqSeq: seq, imei: imei };
-    var result = await mk_jfCall(u, "luckyDraw", "v1", activity, params);
-    var code = String(result.code == null ? "" : result.code);
-    if (code === "0" || code === "0000") {
-      var prize = "", pollOk = true;
-      for (var poll = 0; poll < 4; poll++) {
-        var polled = await mk_jfCall(u, "findWinInfo", "v1", activity, params);
-        if (String(polled.code) === "1123") break;
-        var winner = mk_jfData(polled);
-        if (!winner || typeof winner !== "object") {
-          pollOk = false;
-          mk_log(u, "积分商城" + label + ": 结果查询未确认 [" + (polled.code || "") + "] " +
-            mk_summary(polled) + "，reqSeq=" + seq);
-          break;
-        }
-        if (["true", "1"].indexOf(String(winner.isWin).toLowerCase()) >= 0) {
-          prize = winner.prizeName || "未知奖品"; break;
-        }
-        if (["false", "0"].indexOf(String(winner.isWin).toLowerCase()) < 0) {
-          pollOk = false;
-          mk_log(u, "积分商城" + label + ": 结果缺少中奖状态，reqSeq=" + seq);
-          break;
-        }
-        if (poll < 3) await sleep(1000);
-      }
-      mk_log(u, "积分商城" + label + ": 第" + (index + 1) + "次 " +
-        (prize || (pollOk ? "未中奖" : "结果待确认")), !!prize);
-      if (!pollOk) break;
-    } else if (code === "1123") {
-      mk_log(u, "积分商城" + label + ": 未中奖");
-    } else {
-      mk_log(u, "积分商城" + label + ": 停止 [" + code + "] " + mk_summary(result) + "，reqSeq=" + seq);
-      break;
-    }
-    if (index + 1 < todo) {
-      var fresh = mk_jfData(await mk_jfCall(u, "findLotteryCount", "v1", activity));
-      if (!fresh || typeof fresh !== "object" || mk_safeInt(fresh.drawCount, 0) <= 0) break;
-      await sleep(paid ? 10000 + Math.random() * 5000 : 5000 + Math.random() * 4000);
-    }
-  }
-}
-async function jfmallTask(u) {
-  mk_log(u, "==== 联通积分商城 ====");
-  var cfg = (typeof CFG !== "undefined" && CFG) || {};
-  var config = cfg.jfmall_config || {};
-  var activities = [
-    ["run_claim", cfg.jfClaimAcId || "AC20261026163502", cfg.jfClaimFrom || "ZXGS97000020397"],
-    ["run_draw", cfg.nineGridAcId || "AC20260920094443", cfg.nineGridFrom || "ZXGS97000020362"],
-    ["run_points", cfg.jfPointAcId || "AC20261111142835", cfg.jfPointFrom || "ZXGS97000020414"]
-  ];
-  for (var i = 0; i < activities.length; i++) {
-    var sw = activities[i][0];
-    if (config[sw] === false) continue;
-    var activity = { acId: activities[i][1], from: activities[i][2] };
-    try {
-      if (sw === "run_claim") await mk_jfClaim(u, activity);
-      else await mk_jfDraw(u, activity, sw === "run_points");
-    } catch (e) { mk_log(u, "积分商城异常: " + (e && e.name || e)); }
-  }
-}
-
 // ===== part-cloud.js =====
 // part-cloud.js — 联通云盘(ltyp/成长/电影/海岛/家乡/重复清理) + 王卡(kcard) + 客户日(customer_day)
 // 移植自 1.py 行 2011-3271。依赖主文件接口:
@@ -4057,37 +3633,9 @@ async function openPlatLineNewSecUnusedSecUnused(u, toUrl) {
   } catch (e) { u.log("openPlatLineNew 异常: " + e); }
   return null;
 }
-
-async function ltzfTaskSecUnused(u) {
-  // 源：UserService.wocare_available 为类级开关；Loon 用 CFG.wocareAvailable（缺省视为可用）
-  if (typeof CFG !== "undefined" && CFG && CFG.wocareAvailable === false) return;
-  u.log("==== 联通祝福 ====");
-  try {
-    await req("HEAD", "https://wocare.unisk.cn", {}, null);
-  } catch (e) {
-    u.log("联通祝福: 沃关怀请求超时或连接失败，本轮跳过");
-    if (typeof CFG !== "undefined" && CFG) CFG.wocareAvailable = false;
-    return;
-  }
-  // 源 channelType = WOCARE_CONSTANTS["serviceLife"]，该常量不在本段内；
-  // 主文件可经 CFG.wocareServiceLife 注入，未注入时为空串（可能导致取票失败）。
-  var serviceLife = (typeof CFG !== "undefined" && CFG && CFG.wocareServiceLife) || "";
-  if (!serviceLife) u.log("联通祝福: CFG.wocareServiceLife 未注入（源 WOCARE_CONSTANTS 不在本段），channelType 为空");
-  var targetUrl = "https://wocare.unisk.cn/mbh/getToken?" + qs({
-    channelType: serviceLife, homePage: "home", duanlianjieabc: "qAz2m"
-  });
-  var res = await openPlatLineNew(u, targetUrl);
-  if (!res || !res.ticket) { u.log("联通祝福: 获取Ticket失败"); return; }
-  // 以下源步骤 wocare_getToken / wocare_getSpecificityBanner /
-  // wocare_getDrawTask / wocare_loadInit（星座配对/大转盘/盲盒抽奖）均在本段外，
-  // 本文件无法实现，跳过并 log；ticket 已取得供主文件后续使用。
-  u.log("联通祝福: 已获取Ticket，后续沃关怀抽奖流程（wocare_*）不在移植段内，跳过");
-  return res;
-}
-
 // ===== part-tt.js =====
 // part-tt.js —— 中国联通 Python 脚本移植（源 1.py 行 4498-5730）
-// 天天领现金 ttlxj / 通通乡村 ttxc / 联通爱听 aiting
+// 通通乡村 ttxc / 联通爱听 aiting
 //
 // 主文件提供（此处不重复定义）：log, sleep, req, form, qs, md5, sha256hex,
 //   hmacSha256hex, aesEcbEncrypt, aesCbcEncrypt, aesCbcDecrypt, rsaEncrypt,
@@ -4338,216 +3886,6 @@ function ttEpayAuthInfo(u, S) {
     tokenId: S.tokenId || "",
     userId: ""
   });
-}
-
-// ================= 天天领现金 ttlxj =================
-
-async function ttLxAuthorize(u, S, ticket, typeVal, refererUrl) {
-  try {
-    var payload = {
-      response_type: "rptid",
-      client_id: "73b138fd-250c-4126-94e2-48cbcc8b9cbe",
-      redirect_uri: "https://epay.10010.com/ci-mps-st-web/",
-      login_hint: {
-        credential_type: "st_ticket",
-        credential: ticket,
-        st_type: typeVal,
-        force_logout: true,
-        source: "app_sjyyt"
-      },
-      device_info: {
-        token_id: "chinaunicom-pro-" + Date.now() + "-" + ttRandStr(13),
-        trace_id: ttRandStr(32)
-      }
-    };
-    var res = await ttReq(u, S, "POST", "https://epay.10010.com/woauth2/v2/authorize",
-      { "Origin": "https://epay.10010.com", "Referer": refererUrl }, payload);
-    if (res.status === 200) return true;
-    u.log("天天领现金: Authorize失败[" + res.status + "]: " + String(res.text || res.body || "").slice(0, 200));
-    return false;
-  } catch (e) {
-    u.log("ttlxj_authorize error: " + e);
-    return false;
-  }
-}
-
-async function ttLxAuthCheck(u, S, depth) {
-  depth = depth || 0;
-  try {
-    var res = await ttReq(u, S, "POST",
-      "https://epay.10010.com/ps-pafs-auth-front/v1/auth/check",
-      { "bizchannelinfo": ttBizChannelInfo(u, S) }, {});
-    var data = ttJson(res);
-    var code = data.code;
-    if (code === "0000") {
-      var authInfo = (data.data || {}).authInfo || {};
-      S.sessionId = authInfo.sessionId || "";
-      S.tokenId = authInfo.tokenId || "";
-      S.epayUserId = authInfo.userId || "";
-      return true;
-    } else if (code === "2101000100") {
-      var loginUrl = (data.data || {}).woauth_login_url;
-      if (loginUrl && depth < 3) return await ttLxLogin(u, S, loginUrl, depth);
-      return false;
-    } else {
-      u.log("天天领现金: AuthCheck失败[" + code + "]: " + (data.msg || ""));
-      return false;
-    }
-  } catch (e) {
-    u.log("ttlxj_auth_check error: " + e);
-    return false;
-  }
-}
-
-async function ttLxLogin(u, S, loginUrl, depth) {
-  try {
-    var fullUrl = loginUrl +
-      "https://epay.10010.com/ci-mcss-party-web/clockIn/?bizFrom=225&bizChannelCode=225";
-    var res = await ttReq(u, S, "GET", fullUrl, {});
-    var loc = ttHeaderGet(res.headers, "location");
-    if (res.status === 302 && loc) {
-      var rptid = ttParseQuery(loc).rptid || "";
-      if (rptid) {
-        S.rptId = rptid;
-        return await ttLxAuthCheck(u, S, (depth || 0) + 1);
-      }
-      u.log("天天领现金: Login跳转后无rptid");
-    } else {
-      u.log("天天领现金: Login失败[" + res.status + "]" + (res.error ? " error=" + res.error : "") + " cookies=" + Object.keys(S.jar || {}).join(","));
-    }
-    return false;
-  } catch (e) {
-    u.log("ttlxj_login error: " + e);
-    return false;
-  }
-}
-
-async function ttLxDoTasks(u, S) {
-  var headers = {
-    "bizchannelinfo": ttBizChannelInfo(u, S),
-    "authinfo": ttEpayAuthInfo(u, S)
-  };
-  var res = await ttReq(u, S, "POST",
-    "https://epay.10010.com/ci-mcss-party-front/v1/ttlxj/userDrawInfo", headers, {});
-  if (!res || !res.status) return;
-  var data = ttJson(res);
-  if (data.code === "0000") {
-    var dayOfWeek = (data.data || {}).dayOfWeek || "";
-    var drawKey = "day" + dayOfWeek;
-    var hasNotClockedIn = (data.data || {})[drawKey] === "1";
-    if (hasNotClockedIn) {
-      ttLog(u, "天天领现金: 今天未打卡", true);
-      var todayJs = new Date().getDay(); // 0=周日，与源 (weekday()+1)%7 一致
-      var drawType = todayJs === 0 ? "C" : "B";
-      await ttLxUnifyDrawNew(u, S, drawType);
-    } else {
-      ttLog(u, "天天领现金: 今天已打卡", true);
-    }
-  } else {
-    u.log("天天领现金: 查询失败: " + (data.msg || ""));
-  }
-}
-
-async function ttLxUnifyDrawNew(u, S, drawType) {
-  var headers = {
-    "bizchannelinfo": ttBizChannelInfo(u, S),
-    "authinfo": ttEpayAuthInfo(u, S),
-    "Content-Type": "application/x-www-form-urlencoded"
-  };
-  var reqData = { drawType: drawType, bizFrom: "225", activityId: "TTLXJ20210330" };
-  var res = await ttReq(u, S, "POST",
-    "https://epay.10010.com/ci-mcss-party-front/v1/ttlxj/unifyDrawNew",
-    headers, form(reqData));
-  if (!res || !res.status) return;
-  var data = ttJson(res);
-  if (data.code === "0000") {
-    var result = data.data || {};
-    var code = result.returnCode;
-    if (code !== undefined && code !== null && ["0", "0000"].indexOf(String(code)) < 0) {
-      u.log("天天领现金: 抽奖未完成[" + code + "]: " + (result.returnMsg || "业务失败"));
-      return;
-    }
-    var prize = result.prizeName;
-    ttLog(u, "天天领现金: " + (prize ? "抽奖成功: " + prize : "请求已处理，未返回奖品"), true);
-  } else {
-    u.log("天天领现金: 抽奖失败: " + (data.msg || ""));
-  }
-}
-
-async function ttLxQueryAvailable(u, S) {
-  var headers = {
-    "bizchannelinfo": ttBizChannelInfo(u, S),
-    "authinfo": ttEpayAuthInfo(u, S)
-  };
-  var res = await ttReq(u, S, "POST",
-    "https://epay.10010.com/ci-mcss-party-front/v1/ttlxj/queryAvailable", headers, {});
-  if (!res || !res.status) return;
-  var data = ttJson(res);
-  if (data.code === "0000") {
-    var d = data.data || {};
-    var code = d.returnCode;
-    if (code !== undefined && code !== null && ["0", "0000"].indexOf(String(code)) < 0) {
-      u.log("天天领现金: 查询余额未完成[" + code + "]: " + (d.returnMsg || "业务失败"));
-      return;
-    }
-    var amountRaw = ttSafeInt(d.availableAmount);
-    var msg = "天天领现金: 可用立减金: " + (amountRaw / 100).toFixed(2) + "元";
-    var sevenDay = ttSafeInt(d.sevenDayExpireAmount);
-    if (sevenDay > 0) msg += ", 7天内过期立减金: " + (sevenDay / 100).toFixed(2) + "元";
-    var minExpAmt = ttSafeInt(d.minExpireAmount);
-    var minExpDate = d.minExpireDate;
-    if (minExpAmt > 0 && minExpDate) {
-      msg += ", 最早过期立减金: " + (minExpAmt / 100).toFixed(2) + "元 -- " + minExpDate + "过期";
-    }
-    ttLog(u, msg, true);
-  } else {
-    u.log("天天领现金: 查询余额失败: " + (data.msg || ""));
-  }
-}
-
-async function ttlxjTask(u, isQueryOnly) {
-  u.log("==== 天天领现金 ====");
-  var S = ttNewState(u);
-  for (var attempt = 1; attempt <= 2; attempt++) {
-    try {
-      var ticketRes = await ttOpenPlatLineNew(u, S, "https://epay.10010.com/ci-mps-st-web/ttlxj/");
-      if (!ticketRes || !ticketRes.ticket) {
-        if (attempt < 2) {
-          u.log("天天领现金: 获取Ticket失败，正在重试 (" + attempt + "/2)...");
-          await sleep(500); // 源 2s，Loon 缩短
-          continue;
-        }
-        u.log("天天领现金: 获取Ticket失败，已达最大重试次数，跳过任务");
-        return;
-      }
-      if (await ttLxAuthorize(u, S, ticketRes.ticket, ticketRes.type, ticketRes.loc)) {
-        if (await ttLxAuthCheck(u, S)) {
-          if (isQueryOnly) {
-            await ttLxQueryAvailable(u, S);
-            return;
-          }
-          await ttLxDoTasks(u, S);
-          await ttLxQueryAvailable(u, S);
-          break;
-        }
-        // 源代码此处 auth_check 失败时不重试、直接进入下一轮循环（无日志），照此
-      } else {
-        if (attempt < 2) {
-          u.log("天天领现金: 授权失败，正在重试 (" + attempt + "/2)...");
-          await sleep(500); // 源 2s，Loon 缩短
-        } else {
-          u.log("天天领现金: 授权失败，已达最大重试次数");
-        }
-      }
-    } catch (e) {
-      if (attempt < 2) {
-        u.log("天天领现金: 任务异常 (" + e + ")，正在重试 (" + attempt + "/2)...");
-        await sleep(500); // 源 2s，Loon 缩短
-      } else {
-        u.log("天天领现金: 任务异常: " + e);
-      }
-    }
-  }
 }
 
 // ================= 通通乡村 ttxc =================
@@ -7252,11 +6590,8 @@ async function runAll(){
         if(u.mobile)seenMobile[u.mobile]=1;
         const steps=[
           ['首页签到',CFG.enable_sign,()=>signTaskMain(u)],
-          ['联通祝福',CFG.enable_ltzf,()=>ltzfTask(u)],
-          ['天天领现金',CFG.enable_ttlxj,()=>ttlxjTask(u)],
           ['通通乡村',CFG.enable_ttxc,()=>ttxcTask(u)],
           ['权益超市',CFG.enable_market,()=>marketTask(u)],
-          ['积分商城',CFG.enable_jfmall,()=>jfmallTask(u)],
           ['客户日',CFG.enable_customer_day,()=>customerDayTask(u)],
           ['联通阅读',CFG.enable_woread,()=>woreadTask(u)],
           ['联通爱听',CFG.enable_aiting,()=>aitingTask(u)],
