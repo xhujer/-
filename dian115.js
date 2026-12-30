@@ -7,6 +7,7 @@
   function done(v) { if (!finished) { finished = true; typeof v === "undefined" ? $done() : $done(v); } }
   function notify(t, s, b) { const msg = [s, b].filter(Boolean).join("\n"); console.log(t + "\n" + msg); try { $notification.post(t, s || "", b || ""); } catch (_) {} }
   function mask(v) { v = String(v || ""); return v.length <= 4 ? "***" : v.slice(0, 2) + "***" + v.slice(-2); }
+  function maskName(v) { v = String(v || "账号"); const at = v.indexOf("@"); if (at > 0) v = v.slice(0, at); if (v.length <= 1) return v + "***"; if (v.length === 2) return v[0] + "***" + v[1]; return v[0] + "***" + v.slice(-1); }
   function header(h, name) { const t = name.toLowerCase(); for (const k of Object.keys(h || {})) if (k.toLowerCase() === t) return String(h[k] || ""); return ""; }
   function parseCookies(str) { const o = {}; String(str || "").split(";").forEach(p => { const i = p.indexOf("="); if (i > 0) o[p.slice(0, i).trim()] = p.slice(i + 1).trim(); }); return o; }
   function cookieStr(o) { return Object.keys(o).filter(k => o[k]).map(k => k + "=" + o[k]).join("; "); }
@@ -162,17 +163,42 @@
       await handshake();
       const me = await api("GET", "/api/portal/me", "/me");
       const user = me.json && me.json.user ? me.json.user : {};
-      const name = mask(user.nickname || user.username || user.email || "账号");
+      const name = maskName(user.nickname || user.username || user.email || "账号");
       const r = await api("POST", "/api/portal/signin", "/me/signin", JSON.stringify({ mode: "normal" }));
       const j = r.json || {}, code = String(j.code || "");
+      async function historyLines() {
+        const paths = ["/api/portal/points/history?limit=3", "/api/portal/points/records?limit=3", "/api/portal/me/points/history?limit=3", "/api/portal/points-log?limit=3", "/api/portal/point-logs?limit=3"];
+        for (const p of paths) {
+          try {
+            const h = await api("GET", p, "/me");
+            if (h.status !== 200 || !h.json) continue;
+            const d = h.json.data || h.json;
+            const arr = Array.isArray(d) ? d : (d.items || d.records || d.list || d.history || d.logs || h.json.items || h.json.records);
+            if (!Array.isArray(arr) || !arr.length) continue;
+            return arr.slice(0, 3).map(it => {
+              const amt = it.amount !== undefined ? it.amount : (it.change !== undefined ? it.change : (it.delta !== undefined ? it.delta : it.points));
+              const reason = it.reason || it.description || it.desc || it.title || it.type || "积分变动";
+              const when = String(it.created_at || it.time || it.date || "").slice(0, 10);
+              const bal = it.balance_after !== undefined ? it.balance_after : (it.new_balance !== undefined ? it.new_balance : it.balance);
+              return [when, reason, amt !== undefined ? ((Number(amt) > 0 ? "+" : "") + amt) : "", bal !== undefined ? "余额 " + bal : ""].filter(Boolean).join(" ");
+            });
+          } catch (_) {}
+        }
+        return [];
+      }
+      const streak = j.streak_after !== undefined ? j.streak_after : (j.consecutive_signin !== undefined ? j.consecutive_signin : (user.consecutive_signin !== undefined ? user.consecutive_signin : user.streak));
       if (code === "already_signed") {
-        notify("Dian115签到", "今日已签到", name + (user.points !== undefined ? " 积分 " + user.points : ""));
+        const lines = [name + (user.points !== undefined ? " 积分 " + user.points : "") + (streak !== undefined ? " 连签 " + streak + " 天" : "")];
+        (await historyLines()).forEach(l => lines.push(l));
+        notify("Dian115签到", "今日已签到", lines.join("\n"));
       } else if (r.status === 200 && (code === "ok" || code === "0" || code === "")) {
         const parts = [name];
         if (j.award !== undefined) parts.push("+" + j.award + " 积分");
         if (j.new_balance !== undefined) parts.push("余额 " + j.new_balance);
-        if (j.streak_after !== undefined) parts.push("连签 " + j.streak_after + " 天");
-        notify("Dian115签到", j.message || "签到成功", parts.join(" "));
+        if (streak !== undefined) parts.push("连签 " + streak + " 天");
+        const lines = [parts.join(" ")];
+        (await historyLines()).forEach(l => lines.push(l));
+        notify("Dian115签到", j.message || "签到成功", lines.join("\n"));
       } else if (r.status === 401 || ["unauthorized","auth_required","invalid_token","token_revoked","no_token"].includes(code)) {
         $persistentStore.write("", STORE.notified);
         notify("Dian115签到", "登录失效", "重新打开 m.dian115.com 登录");
