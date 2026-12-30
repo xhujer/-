@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.5
+// @version      11.0.6
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -558,6 +558,7 @@
     }
     const DEFAULT_SETTINGS = {
         topicsToRead: 5,
+        multiTopicsToRead: 5,
         autoRead: true,
         fullRead: false,
         randomOrder: true,
@@ -777,6 +778,9 @@
     function isMultiAccountMode(settings = getSettings()) {
         return Boolean(settings.multiAccount);
     }
+    function getTopicsToRead(settings = getSettings()) {
+        return settings.multiAccount ? settings.multiTopicsToRead : settings.topicsToRead;
+    }
     function shouldContinueMultiFlow() {
         return isMultiAccountMode() || Boolean(ssGet('accountSwitch', null));
     }
@@ -863,6 +867,16 @@
             ? Math.min(50, Math.max(1, Math.round(dailyLikesLimit)))
             : DEFAULT_SETTINGS.dailyLikesLimit;
         settingsCache.accountNames = String(settingsCache.accountNames || '');
+        const topicsToRead = Number(settingsCache.topicsToRead);
+        settingsCache.topicsToRead = Number.isFinite(topicsToRead)
+            ? Math.min(200, Math.max(1, Math.round(topicsToRead)))
+            : DEFAULT_SETTINGS.topicsToRead;
+        const multiTopicsToRead = storedSettings.multiTopicsToRead === undefined
+            ? settingsCache.topicsToRead
+            : Number(settingsCache.multiTopicsToRead);
+        settingsCache.multiTopicsToRead = Number.isFinite(multiTopicsToRead)
+            ? Math.min(200, Math.max(1, Math.round(multiTopicsToRead)))
+            : settingsCache.topicsToRead;
         settingsCache.multiAccount = storedSettings.multiAccount === undefined
             ? settingsCache.accountCount > 1 || getAccountNames(settingsCache).length > 0
             : Boolean(storedSettings.multiAccount);
@@ -1550,8 +1564,12 @@
                         <h3>阅读任务</h3>
                         <div class="tm-settings-grid">
                             <div class="tm-setting-item">
-                                <label>浏览帖子数</label>
-                                <input type="number" id="tm-topics-count" value="${settings.topicsToRead}" min="1" max="200">
+                                <label>单账号帖子数</label>
+                                <input type="number" id="tm-topics-count" value="${settings.topicsToRead}" min="1" max="200" ${settings.multiAccount ? 'disabled' : ''}>
+                            </div>
+                            <div class="tm-setting-item">
+                                <label style="font-size:12px">多账号每号帖子数</label>
+                                <input type="number" id="tm-multi-topics-count" value="${settings.multiTopicsToRead}" min="1" max="200" ${settings.multiAccount ? '' : 'disabled'}>
                             </div>
                             <div class="tm-setting-item">
                                 <label>队列页数</label>
@@ -1658,6 +1676,8 @@
         document.getElementById('tm-multi-account').addEventListener('change', event => {
             document.getElementById('tm-account-count').disabled = !event.target.checked;
             document.getElementById('tm-account-names').disabled = !event.target.checked;
+            document.getElementById('tm-topics-count').disabled = event.target.checked;
+            document.getElementById('tm-multi-topics-count').disabled = !event.target.checked;
         });
         document.getElementById('tm-config-overlay').addEventListener('click', event => {
             if (event.target.id === 'tm-config-overlay')
@@ -1683,6 +1703,7 @@
         const autoRead = document.getElementById('tm-auto-read').checked;
         gmSet('globalSettings', {
             topicsToRead: Math.round(readNumberInput('tm-topics-count', 5, 1, 200)),
+            multiTopicsToRead: Math.round(readNumberInput('tm-multi-topics-count', 5, 1, 200)),
             queueFetchPages: Math.round(readNumberInput('tm-queue-pages', 3, 1, 30)),
             autoRead,
             fullRead: autoRead ? document.getElementById('tm-full-read').checked : false,
@@ -1981,7 +2002,7 @@
         if (queueChanged)
             accountSsSet('topicList', queue);
         const tasks = accountSsGet('tasks', null);
-        const desiredCount = Math.max(1, tasks?.remainingTopics || getSettings().topicsToRead);
+        const desiredCount = Math.max(1, tasks?.remainingTopics || tasks?.topicsToRead || getTopicsToRead());
         const newQueue = await buildQueue(desiredCount);
         if (newQueue.length === 0)
             return null;
@@ -2894,7 +2915,11 @@
         accountSwitchRunning = true;
         try {
             const settings = getSettings();
-            const total = tasks.totalTopics || settings.topicsToRead;
+            const multiAccount = tasks.multiAccount != null
+                ? Boolean(tasks.multiAccount)
+                : isMultiAccountMode(settings);
+            const total = tasks.totalTopics || tasks.topicsToRead ||
+                (multiAccount ? settings.multiTopicsToRead : settings.topicsToRead);
             const done = Math.max(0, total - (tasks.remainingTopics || 0));
             const elapsed = tasks.stats
                 ? Math.round((Date.now() - tasks.stats.startTime) / 60000)
@@ -2913,9 +2938,6 @@
             stopNavigationGuard();
             resetReadingLocks();
             isResting = false;
-            const multiAccount = tasks.multiAccount != null
-                ? Boolean(tasks.multiAccount)
-                : isMultiAccountMode(settings);
             if (!multiAccount || !isMultiRunActive()) {
                 stopScriptFlags();
                 showStatusFlash(`完成 ${done} 篇，用时 ${elapsed} 分钟`, 3500);
@@ -3007,6 +3029,9 @@
                 savedTasks.retryCounts = savedTasks.retryCounts || {};
                 if (savedTasks.multiAccount == null)
                     savedTasks.multiAccount = settings.multiAccount;
+                if (savedTasks.topicsToRead == null)
+                    savedTasks.topicsToRead = savedTasks.totalTopics ||
+                        (savedTasks.multiAccount ? settings.multiTopicsToRead : settings.topicsToRead);
                 if (savedTasks.accountIndex == null)
                     savedTasks.accountIndex = getCurrentAcctIdx();
                 if (savedTasks.remainingLikes == null)
@@ -3026,8 +3051,9 @@
                 }
                 return;
             }
+            const topicsToRead = getTopicsToRead(settings);
             updateRunningStatus(settings.multiAccount ? `账号 ${getCurrentAcctIdx() + 1}/${getAccountTotal(settings)} 准备中...` : '单账号准备中...');
-            const queue = await buildQueue(settings.topicsToRead);
+            const queue = await buildQueue(topicsToRead);
             if (!isBrowseRunActive(runId)) {
                 updateRunningStatus(null);
                 return;
@@ -3038,8 +3064,9 @@
                 await handleTaskDone({
                     multiAccount: settings.multiAccount,
                     username: currentUsername,
-                    totalTopics: settings.topicsToRead,
-                    remainingTopics: settings.topicsToRead,
+                    topicsToRead,
+                    totalTopics: topicsToRead,
+                    remainingTopics: topicsToRead,
                     stats: { startTime: Date.now(), likesGiven: 0 },
                 });
                 return;
@@ -3050,8 +3077,9 @@
                 username: currentUsername,
                 multiAccount: settings.multiAccount,
                 accountIndex: getCurrentAcctIdx(),
-                totalTopics: settings.topicsToRead,
-                remainingTopics: settings.topicsToRead,
+                topicsToRead,
+                totalTopics: topicsToRead,
+                remainingTopics: topicsToRead,
                 remainingLikes: settings.dailyLikesLimit,
                 autoRead: settings.autoRead,
                 autoLike: settings.autoLike,
