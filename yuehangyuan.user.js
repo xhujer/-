@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.13
+// @version      11.0.14
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -320,9 +320,10 @@
             box-shadow: 0 10px 34px rgba(20,20,28,.13), 0 2px 8px rgba(20,20,28,.07), inset 0 1px 0 rgba(255,255,255,.9), inset 0 -1px 0 rgba(255,255,255,.35), inset 1px 0 0 rgba(255,255,255,.45), inset -1px 0 0 rgba(255,255,255,.45);
             width: 430px;
             max-width: 92vw;
-            max-height: 82vh;
-            overflow-y: auto;
-            scrollbar-width: thin;
+            height: min(600px, 84vh);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
             color: var(--lg-text);
             font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
             animation: tm-glass-in .35s cubic-bezier(.22,1.2,.36,1);
@@ -367,7 +368,7 @@
 
 
         #tm-config h2 {
-            margin: 0 0 20px;
+            margin: 0 0 12px;
             font-size: 20px;
             font-weight: 700;
             letter-spacing: .2px;
@@ -520,10 +521,111 @@
             color: var(--lg-sub);
         }
 
+
+        .tm-pager-tabs {
+            display: flex;
+            gap: 4px;
+            width: fit-content;
+            max-width: 100%;
+            margin: 0 auto 14px;
+            padding: 4px;
+            background: var(--lg-item);
+            border: 1px solid var(--lg-item-border);
+            border-radius: 999px;
+            box-shadow: inset 0 1px 0 var(--lg-highlight);
+            flex: 0 0 auto;
+        }
+
+        .tm-pager-tab {
+            border: 0;
+            background: transparent;
+            color: var(--lg-sub);
+            font-size: 13px;
+            font-weight: 600;
+            padding: 7px 16px;
+            border-radius: 999px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background .25s ease, color .25s ease, box-shadow .25s ease;
+        }
+
+        .tm-pager-tab.active {
+            background: var(--lg-section);
+            color: var(--lg-text);
+            box-shadow: 0 2px 8px rgba(20,20,28,.12), inset 0 1px 0 var(--lg-highlight);
+        }
+
+        .dark-mode .tm-pager-tab.active {
+            background: rgba(255,255,255,.13);
+        }
+
+        .tm-pager-viewport {
+            flex: 1;
+            min-height: 0;
+            margin: 0 -22px;
+            overflow-x: auto;
+            overflow-y: hidden;
+            scroll-snap-type: x mandatory;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .tm-pager-viewport::-webkit-scrollbar {
+            display: none;
+        }
+
+        .tm-pager-track {
+            display: flex;
+            height: 100%;
+        }
+
+        .tm-pager-page {
+            flex: 0 0 100%;
+            min-width: 0;
+            height: 100%;
+            box-sizing: border-box;
+            padding: 2px 22px 6px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            scroll-snap-align: start;
+            scroll-snap-stop: always;
+            scrollbar-width: none;
+        }
+
+        .tm-pager-page::-webkit-scrollbar {
+            display: none;
+        }
+
+        .tm-pager-dots {
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+            margin-top: 10px;
+            flex: 0 0 auto;
+        }
+
+        .tm-pager-dot {
+            width: 7px;
+            height: 7px;
+            padding: 0;
+            border: 0;
+            border-radius: 999px;
+            background: var(--lg-sub);
+            opacity: .35;
+            cursor: pointer;
+            transition: width .25s ease, opacity .25s ease;
+        }
+
+        .tm-pager-dot.active {
+            width: 18px;
+            opacity: 1;
+        }
+
         .tm-btn-container {
             display: flex;
             gap: 12px;
-            margin: 14px -8px 0;
+            margin: 12px -8px 0;
+            flex: 0 0 auto;
         }
 
         .tm-btn {
@@ -1679,6 +1781,15 @@
                 <div id="tm-config">
                     <h2>⚙️ 自动浏览设置</h2>
 
+                    <div class="tm-pager-tabs">
+                        <button type="button" class="tm-pager-tab active" data-page="0">阅读</button>
+                        <button type="button" class="tm-pager-tab" data-page="1">多账号</button>
+                        <button type="button" class="tm-pager-tab" data-page="2">休息</button>
+                    </div>
+
+                    <div class="tm-pager-viewport" id="tm-pager-viewport">
+                    <div class="tm-pager-track">
+                    <div class="tm-pager-page">
                     <div class="tm-settings-section">
                         <h3>阅读任务</h3>
                         <div class="tm-settings-grid">
@@ -1716,7 +1827,9 @@
                             </div>
                         </div>
                     </div>
+                    </div>
 
+                    <div class="tm-pager-page">
                     <div class="tm-settings-section">
                         <h3>多账号与点赞</h3>
                         <div class="tm-settings-grid">
@@ -1742,7 +1855,9 @@
                             </div>
                         </div>
                     </div>
+                    </div>
 
+                    <div class="tm-pager-page">
                     <div class="tm-settings-section">
                         <h3>休息机制</h3>
                         <div class="tm-settings-grid">
@@ -1777,6 +1892,15 @@
                         跳过回复≥N的帖：设为 0 表示不跳过任何帖子<br>
                         多账号模式开：每账号读完自动退出，通行密钥登录下一个；关：只读当前账号，不退出不切号
                     </p>
+                    </div>
+                    </div>
+                    </div>
+
+                    <div class="tm-pager-dots">
+                        <button type="button" class="tm-pager-dot active" data-page="0" aria-label="第1页"></button>
+                        <button type="button" class="tm-pager-dot" data-page="1" aria-label="第2页"></button>
+                        <button type="button" class="tm-pager-dot" data-page="2" aria-label="第3页"></button>
+                    </div>
 
                     <div class="tm-btn-container">
                         <button id="tm-save-config" class="tm-btn tm-btn-primary">保存</button>
@@ -1785,6 +1909,31 @@
                 </div>
             </div>
         `);
+        const pagerViewport = document.getElementById('tm-pager-viewport');
+        const pagerTabs = Array.from(document.querySelectorAll('.tm-pager-tab'));
+        const pagerDots = Array.from(document.querySelectorAll('.tm-pager-dot'));
+        let pagerActiveIndex = 0;
+        let pagerScrollFrame = 0;
+        const setPagerActive = index => {
+            pagerActiveIndex = Math.max(0, Math.min(2, index));
+            pagerTabs.forEach((tab, tabIndex) => tab.classList.toggle('active', tabIndex === pagerActiveIndex));
+            pagerDots.forEach((dot, dotIndex) => dot.classList.toggle('active', dotIndex === pagerActiveIndex));
+        };
+        const goToPagerPage = index => {
+            setPagerActive(index);
+            pagerViewport.scrollTo({ left: pagerActiveIndex * pagerViewport.clientWidth, behavior: 'smooth' });
+        };
+        pagerTabs.forEach(tab => tab.addEventListener('click', () => goToPagerPage(Number(tab.dataset.page))));
+        pagerDots.forEach(dot => dot.addEventListener('click', () => goToPagerPage(Number(dot.dataset.page))));
+        pagerViewport.addEventListener('scroll', () => {
+            if (pagerScrollFrame)
+                return;
+            pagerScrollFrame = requestAnimationFrame(() => {
+                pagerScrollFrame = 0;
+                if (pagerViewport.clientWidth > 0)
+                    setPagerActive(Math.round(pagerViewport.scrollLeft / pagerViewport.clientWidth));
+            });
+        }, { passive: true });
         document.getElementById('tm-save-config').addEventListener('click', saveConfig);
         document.getElementById('tm-close-config').addEventListener('click', () => {
             document.getElementById('tm-config-overlay')?.remove();
