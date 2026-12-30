@@ -7207,17 +7207,16 @@ function capture(){
   let list=loadAccounts();
   let a=(phoneM&&list.find(x=>x.mobile===phoneM[1]))||list.find(x=>x.token===tokenM[1]);
   const isNew=!a;
+  const oldToken=a?a.token:'';
   if(!a){a={};}
   a.token=tokenM[1];
   if(appM)a.appId=appM[1];
   if(phoneM)a.mobile=phoneM[1];
-  // 当前账号移到最后并去重，保证同号只留最新 token
   list=dedupeAccounts(list.filter(x=>x!==a).concat([a]));
   saveAccounts(list);
-  if(isNew&&a.mobile){
-    a.notified=a.mobile;saveAccounts(list);
-    const msg='已记录账号 '+(a.mobile?maskPhone(a.mobile):'')+'（共'+list.length+'个）';
-    log('中国联通\n'+msg+'\n每天自动签到');
+  log('中国联通\n抓取到token '+(a.mobile?maskPhone(a.mobile):'未知号码')+'（共'+list.length+'个）\n每天自动签到');
+  if((isNew&&a.mobile)||(oldToken&&oldToken!==tokenM[1]&&a.mobile)){
+    const msg=(isNew?'已记录账号 ':'已更新账号 ')+maskPhone(a.mobile)+'（共'+list.length+'个）';
     $notification.post('中国联通',msg,'每天自动签到');
   }
   $done({});
@@ -7232,6 +7231,7 @@ async function runAll(){
     });
   }else accounts=loadAccounts();
   accounts=dedupeAccounts(accounts);
+  if(accounts.some(x=>x.mobile))accounts=accounts.filter(x=>x.mobile);
   if(!manual)saveAccounts(accounts);
   if(!accounts.length){
     $notification.post('中国联通','未记录账号','打开联通 App 自动抓取，或在插件设置填 Token#AppId');
