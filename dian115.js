@@ -176,9 +176,10 @@
         return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
       }
       function desc(it) {
-        if (it.note) return it.note;
-        const map = { signin: "签到成功", signin_lucky: "运气签到" };
-        return it.description || it.desc || it.title || map[it.reason] || it.reason || it.type || "积分变动";
+        const amt = Number(it.delta !== undefined ? it.delta : it.amount);
+        if (it.reason === "signin") return "签到成功，获得 " + amt + " 积分";
+        if (it.reason === "signin_lucky") return amt >= 0 ? "运气签到，获得 " + amt + " 积分" : "运气签到，扣除 " + Math.abs(amt) + " 积分";
+        return it.note || it.description || it.desc || it.title || it.reason || it.type || "积分变动";
       }
       function amtText(it) {
         const amt = it.delta !== undefined ? it.delta : (it.amount !== undefined ? it.amount : (it.change !== undefined ? it.change : it.points));
