@@ -167,7 +167,7 @@
       const r = await api("POST", "/api/portal/signin", "/me/signin", JSON.stringify({ mode: "normal" }));
       const j = r.json || {}, code = String(j.code || "");
       async function historyLines() {
-        const paths = ["/api/portal/points/history?limit=3", "/api/portal/points/records?limit=3", "/api/portal/me/points/history?limit=3", "/api/portal/points-log?limit=3", "/api/portal/point-logs?limit=3"];
+        const paths = ["/api/portal/me/points/ledger?page=1&size=3"];
         for (const p of paths) {
           try {
             const h = await api("GET", p, "/me");

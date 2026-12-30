@@ -3,7 +3,7 @@
 #!author=Ming
 #!icon=https://m.dian115.com/icons/apple-touch-icon.png?v=madreel-1
 #!date=2026-12-30
-#!version=1.0.2
+#!version=1.0.3
 #!tag=签到,
 #!type=normal
 
@@ -15,9 +15,9 @@ cookieCapture = switch,true,tag=获取Cookie
 
 [Script]
 
-http-request ^https:\/\/m\.dian115\.com\/ script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/dian115.js?v=2, timeout=15, tag=获取cookie, enable={cookieCapture}
+http-request ^https:\/\/m\.dian115\.com\/ script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/dian115.js?v=3, timeout=15, tag=获取cookie, enable={cookieCapture}
 
-cron {cronInput} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/dian115.js?v=2, timeout=180, tag=每日签到, enable=true
+cron {cronInput} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/dian115.js?v=3, timeout=180, tag=每日签到, enable=true
 
 [Mitm]
 
