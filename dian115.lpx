@@ -1,0 +1,23 @@
+#!name=Dian115签到
+#!desc=Dian115每日签到
+#!author=Ming
+#!date=2026-12-30
+#!version=1.0.0
+#!tag=签到,
+#!type=normal
+
+[Argument]
+
+cronInput = input,"0 8 * * *",tag=签到时间
+
+cookieCapture = switch,true,tag=获取Cookie
+
+[Script]
+
+http-request ^https:\/\/m\.dian115\.com\/ script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/dian115.js?v=1, timeout=15, tag=获取cookie, enable={cookieCapture}
+
+cron {cronInput} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/dian115.js?v=1, timeout=180, tag=每日签到, enable=true
+
+[Mitm]
+
+hostname = m.dian115.com
