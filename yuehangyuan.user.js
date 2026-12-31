@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.27
+// @version      11.0.28
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -644,8 +644,8 @@
 
         .tm-pager-tabs.tm-pager-live .tm-pager-thumb {
             background: linear-gradient(155deg, rgba(255,255,255,.30), rgba(255,255,255,.05) 45%, rgba(255,255,255,.16));
-            -webkit-backdrop-filter: blur(1px) saturate(200%) brightness(1.12) contrast(1.04);
-            backdrop-filter: blur(1px) saturate(200%) brightness(1.12) contrast(1.04);
+            -webkit-backdrop-filter: saturate(200%) brightness(1.12) contrast(1.04);
+            backdrop-filter: saturate(200%) brightness(1.12) contrast(1.04);
             border-color: rgba(255,255,255,.90);
             box-shadow: 0 16px 38px rgba(20,20,28,.20), 0 0 0 1px rgba(0,0,0,.06), inset 0 1.5px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,.55), inset 1px 0 0 rgba(255,255,255,.60), inset -1px 0 0 rgba(255,255,255,.60), inset 0 0 22px rgba(255,255,255,.28);
             transition: background .22s ease, box-shadow .22s ease, border-color .22s ease;
@@ -662,26 +662,23 @@
             opacity: 1;
         }
 
-        .tm-pager-tabs.tm-pager-live .tm-pager-thumb {
-            z-index: 3;
-        }
 
         .tm-pager-tabs.tm-pager-live.tm-pager-refract .tm-pager-thumb {
             background: linear-gradient(155deg, rgba(255,255,255,.06), rgba(255,255,255,0) 45%, rgba(255,255,255,.03));
             box-shadow: 0 16px 38px rgba(20,20,28,.22), 0 0 0 1px rgba(0,0,0,.08), inset 0 1.5px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.55), inset 1px 0 0 rgba(255,255,255,.60), inset -1px 0 0 rgba(255,255,255,.60);
-            -webkit-backdrop-filter: blur(1.5px) saturate(190%) brightness(1.14) contrast(1.03);
-            backdrop-filter: url(#tm-lens-refraction) blur(.4px) saturate(160%) brightness(1.02) contrast(1.02);
+            -webkit-backdrop-filter: saturate(190%) brightness(1.14) contrast(1.03);
+            backdrop-filter: url(#tm-lens-refraction) saturate(160%) brightness(1.02) contrast(1.02);
         }
 
         .dark-mode .tm-pager-tabs.tm-pager-live.tm-pager-refract .tm-pager-thumb {
             background: linear-gradient(155deg, rgba(255,255,255,.14), rgba(255,255,255,.03) 45%, rgba(255,255,255,.08));
-            backdrop-filter: url(#tm-lens-refraction) blur(.4px) saturate(150%) brightness(1.12) contrast(1.03);
+            backdrop-filter: url(#tm-lens-refraction) saturate(150%) brightness(1.12) contrast(1.03);
         }
 
 
         .tm-pager-tab {
             position: relative;
-            z-index: 2;
+            z-index: 5;
             flex: 1;
             display: flex;
             flex-direction: column;
