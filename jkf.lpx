@@ -1,8 +1,9 @@
 #!name=捷克论坛签到
+#!icon=https://jkforum.net/favicon.ico
 #!desc=捷克论坛签到+每日任务
 #!author=Ming
 #!date=2027-01-01
-#!version=1.1.1
+#!version=1.1.2
 #!tag=签到,
 
 [Argument]
