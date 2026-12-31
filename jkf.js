@@ -19,34 +19,15 @@
     const m = String(cookie || "").match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
     return m ? m[1] : "";
   }
-  function rand10() {
-    const c = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    let s = "";
-    for (let i = 0; i < 10; i++) s += c[Math.floor(Math.random() * c.length)];
-    return s;
-  }
-  function b64(str) {
-    const bytes = unescape(encodeURIComponent(str));
-    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let out = "";
-    for (let i = 0; i < bytes.length; i += 3) {
-      const a = bytes.charCodeAt(i), b = bytes.charCodeAt(i + 1), d = bytes.charCodeAt(i + 2);
-      out += chars[a >> 2] + chars[((a & 3) << 4) | (b >> 4)] +
-        (isNaN(b) ? "=" : chars[((b & 15) << 2) | (d >> 6)]) +
-        (isNaN(d) ? "=" : chars[d & 63]);
-    }
-    return out;
-  }
   function req(method, url, cookie, body) {
     return new Promise((resolve) => {
       const headers = {
         "accept": "application/json", "content-type": "application/json",
         "user-agent": UA, "referer": BASE + "/daily-sign",
-        "x-app-version": "1.0.0", "x-signature": rand10(),
-        "x-signature-date": new Date().toISOString(), "cookie": cookie
+        "cookie": cookie
       };
       const opt = { url, headers, timeout: 30000 };
-      if (body) { headers["x-signature-body"] = rand10(); opt.body = body; }
+      if (body) opt.body = body;
       const fn = method === "PUT" ? $httpClient.put : $httpClient.get;
       fn(opt, (err, resp, data) => resolve({ err, status: resp ? resp.status : 0, data: data || "" }));
     });
@@ -96,7 +77,7 @@
           let ok = false, lastErr = "";
           for (let i = 0; i < 3 && !ok; i++) {
             if (i) await new Promise((res) => setTimeout(res, 2000));
-            const body = b64(JSON.stringify({ moodStickerId: 3, message: "簽到" }));
+            const body = JSON.stringify({ moodStickerId: 1 + Math.floor(Math.random() * 9), message: "簽到" });
             r = await req("PUT", API, acct.cookie, body);
             if (r.status !== 204 && r.status !== 200) { lastErr = "签到接口 HTTP " + r.status; continue; }
             r = await req("GET", API, acct.cookie);
