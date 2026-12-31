@@ -28,11 +28,135 @@
       };
       const opt = { url, headers, timeout: 30000 };
       if (body) opt.body = body;
-      const fn = method === "PUT" ? $httpClient.put : $httpClient.get;
+      const fn = method === "PUT" ? $httpClient.put : method === "POST" ? $httpClient.post : $httpClient.get;
       fn(opt, (err, resp, data) => resolve({ err, status: resp ? resp.status : 0, data: data || "" }));
     });
   }
   function parse(data) { try { return JSON.parse(data); } catch (_) { return null; } }
+
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const api = (path) => BASE + "/api" + path;
+  async function call(method, path, cookie, body) {
+    const r = await req(method, api(path), cookie, body ? JSON.stringify(body) : undefined);
+    if (r.err || r.status < 200 || r.status >= 300) throw new Error(method + " " + path + " HTTP " + r.status);
+    return parse(r.data) || {};
+  }
+  const detail = (t) => (t.details && t.details[0]) || {};
+  const remain = (t) => t.isCompleted ? 0 : Math.max(0, (detail(t).goalScore || 0) - (detail(t).progressScore || 0));
+  const isSign = (t) => /簽到|签到/i.test(t.name || "");
+  const isBoard = (t) => detail(t).type === 4 || /逛逛版區|逛逛版区|瀏覽.*版區|浏览.*版区/i.test(t.name || "");
+  const isView = (t) => detail(t).type === 5 || /觀看.*文章|观看.*文章/i.test(t.name || "");
+  const isArtLike = (t) => detail(t).type === 3 || /文章.*點讚|文章.*点赞|點讚.*文章|点赞.*文章/i.test(t.name || "");
+  const isCmtLike = (t) => detail(t).type === 2 || /留言.*點讚|留言.*点赞|點讚.*留言|点赞.*留言/i.test(t.name || "");
+
+  // 每日任务（学扩展版）：逛版区/看文章/文章点赞/留言点赞，跳过置顶/付费权限/自己帖/已点赞
+  async function dailyTasks(cookie) {
+    const lines = [];
+    let list = (await call("GET", "/jkf-dailyTask-api/v1/DailyTask", cookie)).content || {};
+    let tasks = list.tasks || [];
+    if (!tasks.length) return ["每日任务：无任务"];
+    const todo = tasks.filter((t) => remain(t) > 0);
+    // 文章池：任务指定版区优先，否则热门版区（扩展版兜底清单取前几个）
+    const boards = [...new Set(tasks.flatMap((t) => (t.details || []).map((d) => d.boardId).filter((b) => b > 0 && b !== 1128)))];
+    const pool = [], seen = new Set(), visited = new Set();
+    const needPool = todo.some((t) => isView(t) || isArtLike(t) || isCmtLike(t));
+    const srcBoards = boards.length ? boards : [506, 520, 393, 522, 555, 374];
+    for (const fid of srcBoards) {
+      try { await call("GET", "/jkf-forum/v1/Board/" + fid, cookie); visited.add(fid); } catch (_) {}
+      if (!needPool) continue;
+      for (let off = 0; off < 120 && pool.length < 60; off += 40) {
+        try {
+          const j = await call("GET", "/jkf-forum/v1/Article/" + fid + "?tab=0&sortingType=1&isQueryPin=true&Offset=" + off + "&Limit=40", cookie);
+          const arts = (j.content && j.content.articles) || [];
+          for (const a of arts) {
+            if (a.pinType !== 0 || !a.id || (typeof a.readPermission === "number" && a.readPermission > 0)) continue;
+            const key = fid + "-" + a.id;
+            if (!seen.has(key)) { seen.add(key); pool.push({ fid: String(a.boardId || fid), tid: String(a.id) }); }
+          }
+          if (arts.length < 40) break;
+        } catch (_) { break; }
+      }
+    }
+    const likeKnown = new Map(), triedLike = new Set();
+    async function viewOne(a) {
+      const j = await call("GET", "/jkf-forum/v1/ArticleThread/" + a.tid, cookie);
+      const c = j.content || {};
+      if (typeof c.like === "boolean") likeKnown.set(a.tid, c.like);
+      if (c.reader && c.reader.isAuthor) triedLike.add(a.tid);
+      return c;
+    }
+    for (const t of todo) {
+      try {
+        if (isBoard(t)) {
+          const bid = detail(t).boardId;
+          if (bid && !visited.has(bid)) await call("GET", "/jkf-forum/v1/Board/" + bid, cookie);
+          if (!visited.size && !bid) throw new Error("没有可用版区");
+        } else if (isSign(t)) {
+          await call("PUT", "/jkf-dailysign/v1/DailySign", cookie, { moodStickerId: 1 + Math.floor(Math.random() * 9), message: "簽到" });
+        } else if (isView(t)) {
+          let n = 0; const goal = remain(t);
+          for (const a of pool) { if (n >= goal) break; try { await viewOne(a); n++; } catch (_) {} await sleep(200); }
+          if (n < goal) throw new Error("可浏览文章不足 " + n + "/" + goal);
+        } else if (isArtLike(t)) {
+          let n = 0; const goal = remain(t);
+          for (const a of pool) {
+            if (n >= goal) break;
+            if (triedLike.has(a.tid) || likeKnown.get(a.tid) === true) continue;
+            triedLike.add(a.tid);
+            try {
+              if (likeKnown.get(a.tid) === undefined) { const c = await viewOne(a); if (c.like === true || (c.reader && c.reader.isAuthor)) continue; }
+              await call("PUT", "/jkf-forum/v1/ArticleLike/" + a.fid + "/" + a.tid, cookie);
+              likeKnown.set(a.tid, true); n++;
+            } catch (_) {}
+            await sleep(200);
+          }
+          if (n < goal) throw new Error("可点赞文章不足 " + n + "/" + goal);
+        } else if (isCmtLike(t)) {
+          let n = 0; const goal = remain(t);
+          for (const a of pool) {
+            if (n >= goal) break;
+            try {
+              const j = await call("GET", "/jkf-forum/v1/CommentThread/" + a.tid + "?authorOnly=false&sortingType=1&commentSortingColumn=0&Offset=0&Limit=20", cookie);
+              const cmts = Array.isArray(j.content) ? j.content : (j.content && j.content.comments) || [];
+              for (const c of cmts) {
+                if (n >= goal) break;
+                if (c.likeStatus === 0 && c.id) { await call("PUT", "/jkf-forum/v1/CommentLike/" + a.fid + "/" + c.id, cookie); n++; await sleep(200); }
+              }
+            } catch (_) {}
+          }
+          if (n < goal) throw new Error("可点赞留言不足 " + n + "/" + goal);
+        } else {
+          lines.push("⚠️ " + t.name + "：暂不支持的任务类型"); continue;
+        }
+      } catch (e) { lines.push("❌ " + t.name + "：" + (e.message || e)); }
+    }
+    // 刷新进度，领任务奖励
+    try { const j = await call("GET", "/jkf-dailyTask-api/v1/DailyTask", cookie); if (j.content && j.content.tasks) tasks = j.content.tasks; } catch (_) {}
+    for (const t of tasks) {
+      const d = detail(t);
+      if (!t.isCompleted && (d.progressScore || 0) >= (d.goalScore || 0) && (d.goalScore || 0) > 0) {
+        try { await call("POST", "/jkf-dailyTask-api/v1/DailyTask/CompleteTask", cookie, { taskId: t.id }); t.isCompleted = true; }
+        catch (e) { lines.push("❌ " + t.name + " 领奖失败：" + (e.message || e)); }
+      }
+    }
+    for (const t of tasks) {
+      const d = detail(t);
+      lines.push((t.isCompleted ? "✅ " : "⬜ ") + t.name + " " + (d.progressScore || 0) + "/" + (d.goalScore || 0) + (t.dailyStageScore ? "（+" + t.dailyStageScore + "分）" : ""));
+    }
+    // 阶段奖励（宝箱）
+    try {
+      let st = (await call("GET", "/jkf-dailyTask-api/v1/DailyStage", cookie)).content || {};
+      let score = st.progressScore || 0, stages = st.stages || [], claimed = 0;
+      for (const sg of stages) {
+        if (!sg.isCompleted && score >= (sg.goalScore || 0)) {
+          try { await call("POST", "/jkf-dailyTask-api/v1/DailyStage/CompleteStage", cookie, { stageId: sg.id }); sg.isCompleted = true; claimed++; } catch (_) {}
+        }
+      }
+      lines.push("阶段积分 " + score + "，宝箱 " + stages.filter((x) => x.isCompleted).length + "/" + stages.length + (claimed ? "，本次领 " + claimed + " 个" : ""));
+    } catch (_) {}
+    return lines;
+  }
 
   // 抓取模式
   if (typeof $request !== "undefined" && $request && $request.headers) {
@@ -90,13 +214,15 @@
         lines.push(tag + (signed ? " 今日已签到" : " 签到成功") +
           "\n本月签到 " + (c.signMonthlyCount ?? "-") + " 天，累计 " + (c.signTotalCount ?? "-") + " 天" +
           "\n本次金币 " + (c.lastAwardGoldAmount ?? "-") + "，累计金币 " + (c.totalAwardGoldAmount ?? "-"));
+        try { lines.push("每日任务：\n" + (await dailyTasks(acct.cookie)).join("\n")); }
+        catch (e) { lines.push("每日任务失败：" + (e.message || e)); }
       } catch (e) {
         lines.push(tag + " 签到失败：" + (e.message || e));
       }
     }
     const body = lines.join("\n\n");
     console.log(body);
-    notify("捷克论坛签到", "每日签到", body);
+    notify("捷克论坛签到", "签到+每日任务", body);
     done();
   })();
 })();
