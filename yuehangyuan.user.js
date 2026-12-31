@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.28
+// @version      11.0.29
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -540,6 +540,7 @@
             width: min(334px, 86%);
             height: 60px;
             padding: 5px;
+            overflow: hidden;
             box-sizing: border-box;
             background: rgba(255,255,255,.84);
             -webkit-backdrop-filter: blur(24px) saturate(180%) brightness(1.04);
@@ -605,7 +606,7 @@
             background: rgba(120,120,128,.16);
             border: 1px solid transparent;
             box-shadow: inset 0 1px 0 rgba(255,255,255,.35);
-            transform: translate3d(calc(var(--pager-index) * 108.696%), 0, 0) scaleX(calc(var(--pager-stretch) * (1 + var(--pager-lift) * .10))) scaleY(calc(1 + var(--pager-lift) * .52));
+            transform: translate3d(calc(var(--pager-index) * 108.696%), 0, 0) scaleX(calc(var(--pager-stretch) * (1 + var(--pager-lift) * .03))) scaleY(calc(1 + var(--pager-lift) * .10));
             will-change: transform;
             transform-origin: center;
             transition: background .28s ease, box-shadow .28s ease, border-color .28s ease;
@@ -647,14 +648,14 @@
             -webkit-backdrop-filter: saturate(200%) brightness(1.12) contrast(1.04);
             backdrop-filter: saturate(200%) brightness(1.12) contrast(1.04);
             border-color: rgba(255,255,255,.90);
-            box-shadow: 0 16px 38px rgba(20,20,28,.20), 0 0 0 1px rgba(0,0,0,.06), inset 0 1.5px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,.55), inset 1px 0 0 rgba(255,255,255,.60), inset -1px 0 0 rgba(255,255,255,.60), inset 0 0 22px rgba(255,255,255,.28);
+            box-shadow: 0 4px 14px rgba(20,20,28,.16), 0 0 0 1px rgba(0,0,0,.06), inset 0 1.5px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,.55), inset 1px 0 0 rgba(255,255,255,.60), inset -1px 0 0 rgba(255,255,255,.60), inset 0 0 22px rgba(255,255,255,.28);
             transition: background .22s ease, box-shadow .22s ease, border-color .22s ease;
         }
 
         .dark-mode .tm-pager-tabs.tm-pager-live .tm-pager-thumb {
             background: linear-gradient(155deg, rgba(255,255,255,.30), rgba(255,255,255,.08) 45%, rgba(255,255,255,.18));
             border-color: rgba(255,255,255,.55);
-            box-shadow: 0 14px 34px rgba(0,0,0,.45), inset 0 1.5px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(255,255,255,.30), inset 1px 0 0 rgba(255,255,255,.40), inset -1px 0 0 rgba(255,255,255,.40), inset 0 0 22px rgba(255,255,255,.16);
+            box-shadow: 0 4px 14px rgba(0,0,0,.40), inset 0 1.5px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(255,255,255,.30), inset 1px 0 0 rgba(255,255,255,.40), inset -1px 0 0 rgba(255,255,255,.40), inset 0 0 22px rgba(255,255,255,.16);
         }
 
         .tm-pager-tabs.tm-pager-live .tm-pager-thumb::before,
@@ -665,7 +666,7 @@
 
         .tm-pager-tabs.tm-pager-live.tm-pager-refract .tm-pager-thumb {
             background: linear-gradient(155deg, rgba(255,255,255,.06), rgba(255,255,255,0) 45%, rgba(255,255,255,.03));
-            box-shadow: 0 16px 38px rgba(20,20,28,.22), 0 0 0 1px rgba(0,0,0,.08), inset 0 1.5px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.55), inset 1px 0 0 rgba(255,255,255,.60), inset -1px 0 0 rgba(255,255,255,.60);
+            box-shadow: 0 4px 14px rgba(20,20,28,.18), 0 0 0 1px rgba(0,0,0,.08), inset 0 1.5px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.55), inset 1px 0 0 rgba(255,255,255,.60), inset -1px 0 0 rgba(255,255,255,.60);
             -webkit-backdrop-filter: saturate(190%) brightness(1.14) contrast(1.03);
             backdrop-filter: url(#tm-lens-refraction) saturate(160%) brightness(1.02) contrast(1.02);
         }
@@ -2184,7 +2185,7 @@
                     : 1;
                 const velocity = Math.abs(progress - lastProgress);
                 lastProgress = progress;
-                const stretch = 1 + Math.min(0.16, velocity * 1.15) * lift;
+                const stretch = 1 + Math.min(0.05, velocity * 0.4) * lift;
                 pagerProgress = progress;
                 updatePagerVisual(progress, lift, stretch);
                 if (t < 1) {
