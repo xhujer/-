@@ -92,11 +92,19 @@
         const today = new Date().toISOString().slice(0, 10);
         const signed = c.signDate && String(c.signDate).slice(0, 10) >= today;
         if (!signed) {
-          const body = b64(JSON.stringify({ moodStickerId: 3, message: "到" }));
-          r = await req("PUT", API, acct.cookie, body);
-          if (r.status !== 204 && r.status !== 200) throw new Error("签到接口 HTTP " + r.status);
-          r = await req("GET", API, acct.cookie);
-          j = parse(r.data); c = j && j.content ? j.content : {};
+          // 学扩展版：失败重试、签后复查，未确认签上不算成功
+          let ok = false, lastErr = "";
+          for (let i = 0; i < 3 && !ok; i++) {
+            if (i) await new Promise((res) => setTimeout(res, 2000));
+            const body = b64(JSON.stringify({ moodStickerId: 3, message: "簽到" }));
+            r = await req("PUT", API, acct.cookie, body);
+            if (r.status !== 204 && r.status !== 200) { lastErr = "签到接口 HTTP " + r.status; continue; }
+            r = await req("GET", API, acct.cookie);
+            j = parse(r.data); c = j && j.content ? j.content : {};
+            ok = c.signDate && String(c.signDate).slice(0, 10) >= today;
+            if (!ok) lastErr = "签到后复查未签上";
+          }
+          if (!ok) throw new Error(lastErr || "签到失败");
         }
         lines.push(tag + (signed ? " 今日已签到" : " 签到成功") +
           "\n本月签到 " + (c.signMonthlyCount ?? "-") + " 天，累计 " + (c.signTotalCount ?? "-") + " 天" +
