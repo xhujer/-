@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.29
+// @version      11.0.30
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -310,7 +310,7 @@
             --lg-field: rgba(17,17,20,.06);
             --lg-field-border: rgba(17,17,20,.075);
             --lg-highlight: rgba(255,255,255,.9);
-            --lg-btn-secondary: rgba(17,17,20,.05);
+            --lg-btn-secondary: #e9e9ee;
             --lg-glow: radial-gradient(340px 260px at 8% -4%, rgba(120,170,255,.13), transparent 70%), radial-gradient(320px 250px at 96% 2%, rgba(255,170,210,.10), transparent 70%), radial-gradient(360px 280px at 50% 108%, rgba(150,230,200,.08), transparent 70%);
             position: relative;
             box-sizing: border-box;
@@ -364,7 +364,7 @@
             --lg-field: rgba(255,255,255,.12);
             --lg-field-border: rgba(255,255,255,.10);
             --lg-highlight: rgba(255,255,255,.20);
-            --lg-btn-secondary: rgba(255,255,255,.10);
+            --lg-btn-secondary: #2e2e34;
             --lg-glow: radial-gradient(340px 260px at 8% -4%, rgba(120,170,255,.10), transparent 70%), radial-gradient(320px 250px at 96% 2%, rgba(255,170,210,.08), transparent 70%), radial-gradient(360px 280px at 50% 108%, rgba(150,230,200,.06), transparent 70%);
             -webkit-backdrop-filter: blur(18px) saturate(150%) brightness(1.12);
             backdrop-filter: blur(18px) saturate(150%) brightness(1.12);
