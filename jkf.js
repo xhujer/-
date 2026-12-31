@@ -19,13 +19,21 @@
     const m = String(cookie || "").match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
     return m ? m[1] : "";
   }
-  function req(method, url, cookie, body) {
+  const APP_VER = "1.0.0.1797925920";
+  const rnd10 = () => { const c = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"; let r = ""; for (let i = 0; i < 10; i++) r += c[Math.floor(Math.random() * c.length)]; return r; };
+  const b64 = (str) => { const bin = unescape(encodeURIComponent(str)); const c = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; let o = ""; for (let i = 0; i < bin.length; i += 3) { const a = bin.charCodeAt(i), b = i + 1 < bin.length ? bin.charCodeAt(i + 1) : 0, d = i + 2 < bin.length ? bin.charCodeAt(i + 2) : 0; o += c[a >> 2] + c[((a & 3) << 4) | (b >> 4)] + (i + 1 < bin.length ? c[((b & 15) << 2) | (d >> 6)] : "=") + (i + 2 < bin.length ? c[d & 63] : "="); } return o; };
+  function req(method, url, cookie, body, appVer) {
     return new Promise((resolve) => {
       const headers = {
-        "accept": "application/json", "content-type": "application/json",
-        "user-agent": UA, "referer": BASE + "/daily-sign",
+        "accept": method === "GET" ? "*/*" : "application/json", "content-type": "application/json",
+        "user-agent": UA, "referer": BASE + "/daily-sign", "origin": BASE,
+        "accept-language": "zh-CN,zh-Hans;q=0.9",
+        "sec-fetch-site": "same-origin", "sec-fetch-mode": "cors", "sec-fetch-dest": "empty",
+        "x-app-version": appVer || APP_VER,
+        "x-signature": rnd10(), "x-signature-date": new Date().toISOString(),
         "cookie": cookie
       };
+      if (body) headers["x-signature-body"] = rnd10();
       const opt = { url, headers, timeout: 30000 };
       if (body) opt.body = body;
       const fn = method === "PUT" ? $httpClient.put : method === "POST" ? $httpClient.post : $httpClient.get;
@@ -37,8 +45,10 @@
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const api = (path) => BASE + "/api" + path;
-  async function call(method, path, cookie, body) {
-    const r = await req(method, api(path), cookie, body ? JSON.stringify(body) : undefined);
+  async function call(method, path, cookie, body, appVer) {
+    let payload = body ? JSON.stringify(body) : undefined;
+    if (method === "PUT" && path.indexOf("DailySign") >= 0 && payload) payload = b64(payload);
+    const r = await req(method, api(path), cookie, payload, appVer);
     if (r.err || r.status < 200 || r.status >= 300) throw new Error(method + " " + path + " HTTP " + r.status);
     return parse(r.data) || {};
   }
@@ -51,9 +61,9 @@
   const isCmtLike = (t) => detail(t).type === 2 || /留言.*點讚|留言.*点赞|點讚.*留言|点赞.*留言/i.test(t.name || "");
 
   // 每日任务（学扩展版）：逛版区/看文章/文章点赞/留言点赞，跳过置顶/付费权限/自己帖/已点赞
-  async function dailyTasks(cookie) {
+  async function dailyTasks(cookie, appVer) {
     const lines = [];
-    let list = (await call("GET", "/jkf-dailyTask-api/v1/DailyTask", cookie)).content || {};
+    let list = (await call("GET", "/jkf-dailyTask-api/v1/DailyTask", cookie, undefined, appVer)).content || {};
     let tasks = list.tasks || [];
     if (!tasks.length) return ["每日任务：无任务"];
     const todo = tasks.filter((t) => remain(t) > 0);
@@ -63,11 +73,11 @@
     const needPool = todo.some((t) => isView(t) || isArtLike(t) || isCmtLike(t));
     const srcBoards = boards.length ? boards : [506, 520, 393, 522, 555, 374];
     for (const fid of srcBoards) {
-      try { await call("GET", "/jkf-forum/v1/Board/" + fid, cookie); visited.add(fid); } catch (_) {}
+      try { await call("GET", "/jkf-forum/v1/Board/" + fid, cookie, undefined, appVer); visited.add(fid); } catch (_) {}
       if (!needPool) continue;
       for (let off = 0; off < 120 && pool.length < 60; off += 40) {
         try {
-          const j = await call("GET", "/jkf-forum/v1/Article/" + fid + "?tab=0&sortingType=1&isQueryPin=true&Offset=" + off + "&Limit=40", cookie);
+          const j = await call("GET", "/jkf-forum/v1/Article/" + fid + "?tab=0&sortingType=1&isQueryPin=true&Offset=" + off + "&Limit=40", cookie, undefined, appVer);
           const arts = (j.content && j.content.articles) || [];
           for (const a of arts) {
             if (a.pinType !== 0 || !a.id || (typeof a.readPermission === "number" && a.readPermission > 0)) continue;
@@ -80,7 +90,7 @@
     }
     const likeKnown = new Map(), triedLike = new Set();
     async function viewOne(a) {
-      const j = await call("GET", "/jkf-forum/v1/ArticleThread/" + a.tid, cookie);
+      const j = await call("GET", "/jkf-forum/v1/ArticleThread/" + a.tid, cookie, undefined, appVer);
       const c = j.content || {};
       if (typeof c.like === "boolean") likeKnown.set(a.tid, c.like);
       if (c.reader && c.reader.isAuthor) triedLike.add(a.tid);
@@ -90,10 +100,10 @@
       try {
         if (isBoard(t)) {
           const bid = detail(t).boardId;
-          if (bid && !visited.has(bid)) await call("GET", "/jkf-forum/v1/Board/" + bid, cookie);
+          if (bid && !visited.has(bid)) await call("GET", "/jkf-forum/v1/Board/" + bid, cookie, undefined, appVer);
           if (!visited.size && !bid) throw new Error("没有可用版区");
         } else if (isSign(t)) {
-          await call("PUT", "/jkf-dailysign/v1/DailySign", cookie, { moodStickerId: 1 + Math.floor(Math.random() * 9), message: "簽到" });
+          await call("PUT", "/jkf-dailysign/v1/DailySign", cookie, { moodStickerId: 1 + Math.floor(Math.random() * 9), message: "簽到" }, appVer);
         } else if (isView(t)) {
           let n = 0; const goal = remain(t);
           for (const a of pool) { if (n >= goal) break; try { await viewOne(a); n++; } catch (_) {} await sleep(200); }
@@ -106,7 +116,7 @@
             triedLike.add(a.tid);
             try {
               if (likeKnown.get(a.tid) === undefined) { const c = await viewOne(a); if (c.like === true || (c.reader && c.reader.isAuthor)) continue; }
-              await call("PUT", "/jkf-forum/v1/ArticleLike/" + a.fid + "/" + a.tid, cookie);
+              await call("PUT", "/jkf-forum/v1/ArticleLike/" + a.fid + "/" + a.tid, cookie, undefined, appVer);
               likeKnown.set(a.tid, true); n++;
             } catch (_) {}
             await sleep(200);
@@ -117,11 +127,11 @@
           for (const a of pool) {
             if (n >= goal) break;
             try {
-              const j = await call("GET", "/jkf-forum/v1/CommentThread/" + a.tid + "?authorOnly=false&sortingType=1&commentSortingColumn=0&Offset=0&Limit=20", cookie);
+              const j = await call("GET", "/jkf-forum/v1/CommentThread/" + a.tid + "?authorOnly=false&sortingType=1&commentSortingColumn=0&Offset=0&Limit=20", cookie, undefined, appVer);
               const cmts = Array.isArray(j.content) ? j.content : (j.content && j.content.comments) || [];
               for (const c of cmts) {
                 if (n >= goal) break;
-                if (c.likeStatus === 0 && c.id) { await call("PUT", "/jkf-forum/v1/CommentLike/" + a.fid + "/" + c.id, cookie); n++; await sleep(200); }
+                if (c.likeStatus === 0 && c.id) { await call("PUT", "/jkf-forum/v1/CommentLike/" + a.fid + "/" + c.id, cookie, undefined, appVer); n++; await sleep(200); }
               }
             } catch (_) {}
           }
@@ -132,11 +142,11 @@
       } catch (e) { lines.push("❌ " + t.name + "：" + (e.message || e)); }
     }
     // 刷新进度，领任务奖励
-    try { const j = await call("GET", "/jkf-dailyTask-api/v1/DailyTask", cookie); if (j.content && j.content.tasks) tasks = j.content.tasks; } catch (_) {}
+    try { const j = await call("GET", "/jkf-dailyTask-api/v1/DailyTask", cookie, undefined, appVer); if (j.content && j.content.tasks) tasks = j.content.tasks; } catch (_) {}
     for (const t of tasks) {
       const d = detail(t);
       if (!t.isCompleted && (d.progressScore || 0) >= (d.goalScore || 0) && (d.goalScore || 0) > 0) {
-        try { await call("POST", "/jkf-dailyTask-api/v1/DailyTask/CompleteTask", cookie, { taskId: t.id }); t.isCompleted = true; }
+        try { await call("POST", "/jkf-dailyTask-api/v1/DailyTask/CompleteTask", cookie, { taskId: t.id }, appVer); t.isCompleted = true; }
         catch (e) { lines.push("❌ " + t.name + " 领奖失败：" + (e.message || e)); }
       }
     }
@@ -146,11 +156,11 @@
     }
     // 阶段奖励（宝箱）
     try {
-      let st = (await call("GET", "/jkf-dailyTask-api/v1/DailyStage", cookie)).content || {};
+      let st = (await call("GET", "/jkf-dailyTask-api/v1/DailyStage", cookie, undefined, appVer)).content || {};
       let score = st.progressScore || 0, stages = st.stages || [], claimed = 0;
       for (const sg of stages) {
         if (!sg.isCompleted && score >= (sg.goalScore || 0)) {
-          try { await call("POST", "/jkf-dailyTask-api/v1/DailyStage/CompleteStage", cookie, { stageId: sg.id }); sg.isCompleted = true; claimed++; } catch (_) {}
+          try { await call("POST", "/jkf-dailyTask-api/v1/DailyStage/CompleteStage", cookie, { stageId: sg.id }, appVer); sg.isCompleted = true; claimed++; } catch (_) {}
         }
       }
       lines.push("阶段积分 " + score + "，宝箱 " + stages.filter((x) => x.isCompleted).length + "/" + stages.length + (claimed ? "，本次领 " + claimed + " 个" : ""));
@@ -161,15 +171,16 @@
   // 抓取模式
   if (typeof $request !== "undefined" && $request && $request.headers) {
     const cookie = header($request.headers, "cookie");
+    const appVer = header($request.headers, "x-app-version");
     const pot = cookieVal(cookie, "jkf-ap-pot");
     if (cookie && pot) {
       const id = pot.slice(-8);
       const list = load();
       const found = list.find((a) => a.id === id);
       if (found) {
-        if (found.cookie !== cookie) { found.cookie = cookie; save(list); }
+        if (found.cookie !== cookie || (appVer && found.appVer !== appVer)) { found.cookie = cookie; if (appVer) found.appVer = appVer; save(list); }
       } else {
-        list.push({ id, cookie });
+        list.push({ id, cookie, appVer: appVer || APP_VER });
         save(list);
         const msg = "账号 " + mask(id) + " 已记录";
         console.log(msg);
@@ -191,7 +202,7 @@
     for (const acct of list) {
       const tag = "账号 " + mask(acct.id);
       try {
-        let r = await req("GET", API, acct.cookie);
+        let r = await req("GET", API, acct.cookie, undefined, acct.appVer);
         let j = parse(r.data);
         let c = j && j.content ? j.content : {};
         const today = new Date().toISOString().slice(0, 10);
@@ -201,10 +212,10 @@
           let ok = false, lastErr = "";
           for (let i = 0; i < 3 && !ok; i++) {
             if (i) await new Promise((res) => setTimeout(res, 2000));
-            const body = JSON.stringify({ moodStickerId: 1 + Math.floor(Math.random() * 9), message: "簽到" });
-            r = await req("PUT", API, acct.cookie, body);
-            if (r.status !== 204 && r.status !== 200) { lastErr = "签到接口 HTTP " + r.status; continue; }
-            r = await req("GET", API, acct.cookie);
+            const body = b64(JSON.stringify({ moodStickerId: 1 + Math.floor(Math.random() * 9), message: "簽到" }));
+            r = await req("PUT", API, acct.cookie, body, acct.appVer);
+            if (r.status !== 204 && r.status !== 200) { lastErr = "签到接口 HTTP " + r.status + (r.data ? " " + String(r.data).slice(0, 120) : ""); continue; }
+            r = await req("GET", API, acct.cookie, undefined, acct.appVer);
             j = parse(r.data); c = j && j.content ? j.content : {};
             ok = c.signDate && String(c.signDate).slice(0, 10) >= today;
             if (!ok) lastErr = "签到后复查未签上";
@@ -214,7 +225,7 @@
         lines.push(tag + (signed ? " 今日已签到" : " 签到成功") +
           "\n本月签到 " + (c.signMonthlyCount ?? "-") + " 天，累计 " + (c.signTotalCount ?? "-") + " 天" +
           "\n本次金币 " + (c.lastAwardGoldAmount ?? "-") + "，累计金币 " + (c.totalAwardGoldAmount ?? "-"));
-        try { lines.push("每日任务：\n" + (await dailyTasks(acct.cookie)).join("\n")); }
+        try { lines.push("每日任务：\n" + (await dailyTasks(acct.cookie, acct.appVer)).join("\n")); }
         catch (e) { lines.push("每日任务失败：" + (e.message || e)); }
       } catch (e) {
         lines.push(tag + " 签到失败：" + (e.message || e));
