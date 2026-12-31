@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.26
+// @version      11.0.27
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -634,12 +634,12 @@
 
         .tm-pager-thumb::before {
             left: 1px;
-            background: linear-gradient(90deg, rgba(0,170,255,.75), rgba(0,220,255,.25) 55%, transparent);
+            background: linear-gradient(90deg, rgba(255,255,255,.55), rgba(255,255,255,.15) 55%, transparent);
         }
 
         .tm-pager-thumb::after {
             right: 1px;
-            background: linear-gradient(270deg, rgba(255,45,120,.65), rgba(255,120,200,.22) 55%, transparent);
+            background: linear-gradient(270deg, rgba(255,255,255,.55), rgba(255,255,255,.15) 55%, transparent);
         }
 
         .tm-pager-tabs.tm-pager-live .tm-pager-thumb {
@@ -647,7 +647,7 @@
             -webkit-backdrop-filter: blur(1px) saturate(200%) brightness(1.12) contrast(1.04);
             backdrop-filter: blur(1px) saturate(200%) brightness(1.12) contrast(1.04);
             border-color: rgba(255,255,255,.90);
-            box-shadow: 0 16px 38px rgba(20,20,28,.24), 0 0 0 1px rgba(0,0,0,.08), inset 2.5px 0 6px rgba(0,170,255,.55), inset -2.5px 0 6px rgba(255,45,120,.48), inset 0 2px 5px rgba(120,220,255,.45), inset 0 -2px 5px rgba(255,150,210,.40), inset 0 1.5px 0 rgba(255,255,255,1), inset 0 0 22px rgba(255,255,255,.30);
+            box-shadow: 0 16px 38px rgba(20,20,28,.20), 0 0 0 1px rgba(0,0,0,.06), inset 0 1.5px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,.55), inset 1px 0 0 rgba(255,255,255,.60), inset -1px 0 0 rgba(255,255,255,.60), inset 0 0 22px rgba(255,255,255,.28);
             transition: background .22s ease, box-shadow .22s ease, border-color .22s ease;
         }
 
