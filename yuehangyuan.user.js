@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LINUX.DO 阅航员
 // @namespace    http://tampermonkey.net/
-// @version      11.0.25
+// @version      11.0.26
 // @description  LINUX.DO 自动巡航阅读：多账号通行密钥切换、自动点赞、置顶折叠、蓝点检测
 // @author       Linux.do
 // @match        https://linux.do/*
@@ -538,15 +538,15 @@
             z-index: 3;
             display: flex;
             width: min(334px, 86%);
-            height: 56px;
-            padding: 4px;
+            height: 60px;
+            padding: 5px;
             box-sizing: border-box;
-            background: linear-gradient(135deg, rgba(255,255,255,.42) 0%, rgba(255,255,255,.20) 50%, rgba(160,150,255,.22) 100%), rgba(250,250,252,.34);
-            -webkit-backdrop-filter: blur(8px) saturate(180%) brightness(1.05);
-            backdrop-filter: blur(8px) saturate(180%) brightness(1.05);
-            border: 1px solid rgba(255,255,255,.32);
+            background: rgba(255,255,255,.84);
+            -webkit-backdrop-filter: blur(24px) saturate(180%) brightness(1.04);
+            backdrop-filter: blur(24px) saturate(180%) brightness(1.04);
+            border: 1px solid rgba(0,0,0,.06);
             border-radius: 999px;
-            box-shadow: inset 0 1.5px 0 rgba(255,255,255,.70), inset 0 -1px 0 rgba(255,255,255,.12), inset 1px 0 0 rgba(255,255,255,.22), inset -1px 0 0 rgba(255,255,255,.12), 0 8px 24px rgba(0,0,0,.18);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.90), inset 0 -1px 0 rgba(0,0,0,.04), 0 10px 28px rgba(0,0,0,.14), 0 2px 8px rgba(0,0,0,.08);
             touch-action: manipulation;
             user-select: none;
             -webkit-user-select: none;
@@ -555,10 +555,10 @@
         }
 
         .dark-mode .tm-pager-tabs {
-            background: rgba(18,18,20,.34);
-            -webkit-backdrop-filter: blur(8px) saturate(150%) brightness(.92);
-            backdrop-filter: blur(8px) saturate(150%) brightness(.92);
-            border-color: rgba(255,255,255,.12);
+            background: rgba(28,28,30,.84);
+            -webkit-backdrop-filter: blur(24px) saturate(160%) brightness(1.02);
+            backdrop-filter: blur(24px) saturate(160%) brightness(1.02);
+            border-color: rgba(255,255,255,.10);
             box-shadow: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -1px 0 rgba(0,0,0,.35), inset 1px 0 0 rgba(255,255,255,.05), inset -1px 0 0 rgba(255,255,255,.03), 0 8px 24px rgba(0,0,0,.35);
         }
 
@@ -596,16 +596,16 @@
 
         .tm-pager-thumb {
             position: absolute;
-            top: 4px;
-            left: calc(4px + (100% - 8px) / 3 * .075);
+            top: 5px;
+            left: calc(5px + (100% - 10px) / 3 * .04);
             z-index: 1;
-            width: calc((100% - 8px) / 3 * .85);
-            height: calc(100% - 8px);
+            width: calc((100% - 10px) / 3 * .92);
+            height: calc(100% - 10px);
             border-radius: 999px;
-            background: linear-gradient(135deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,.22) 50%, rgba(160,150,255,.28) 100%);
-            border: 1px solid rgba(255,255,255,.55);
-            box-shadow: inset 0 1.5px 0 rgba(255,255,255,.85), inset 0 -1px 0 rgba(255,255,255,.20), inset 1px 0 0 rgba(255,255,255,.30), inset -1px 0 0 rgba(255,255,255,.18), 0 4px 16px rgba(0,0,0,.14);
-            transform: translate3d(calc(var(--pager-index) * 117.647%), 0, 0) scaleX(calc(var(--pager-stretch) * (1 + var(--pager-lift) * .10))) scaleY(calc(1 + var(--pager-lift) * .52));
+            background: rgba(120,120,128,.16);
+            border: 1px solid transparent;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.35);
+            transform: translate3d(calc(var(--pager-index) * 108.696%), 0, 0) scaleX(calc(var(--pager-stretch) * (1 + var(--pager-lift) * .10))) scaleY(calc(1 + var(--pager-lift) * .52));
             will-change: transform;
             transform-origin: center;
             transition: background .28s ease, box-shadow .28s ease, border-color .28s ease;
@@ -613,11 +613,9 @@
         }
 
         .dark-mode .tm-pager-thumb {
-            background: rgba(255,255,255,.07);
-            border-color: rgba(255,255,255,.12);
-            -webkit-backdrop-filter: blur(8px) saturate(150%) brightness(.94);
-            backdrop-filter: blur(8px) saturate(150%) brightness(.94);
-            box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(0,0,0,.30), inset 0 0 0 .5px rgba(255,255,255,.10), 0 2px 8px rgba(0,0,0,.25);
+            background: rgba(255,255,255,.16);
+            border-color: transparent;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.18);
         }
 
         .tm-pager-thumb::before,
@@ -626,7 +624,7 @@
             position: absolute;
             top: 8%;
             bottom: 8%;
-            width: 12px;
+            width: 16px;
             border-radius: 999px;
             opacity: 0;
             filter: blur(1px);
@@ -636,20 +634,20 @@
 
         .tm-pager-thumb::before {
             left: 1px;
-            background: linear-gradient(90deg, rgba(0,190,255,.55), transparent);
+            background: linear-gradient(90deg, rgba(0,170,255,.75), rgba(0,220,255,.25) 55%, transparent);
         }
 
         .tm-pager-thumb::after {
             right: 1px;
-            background: linear-gradient(270deg, rgba(255,60,140,.45), transparent);
+            background: linear-gradient(270deg, rgba(255,45,120,.65), rgba(255,120,200,.22) 55%, transparent);
         }
 
         .tm-pager-tabs.tm-pager-live .tm-pager-thumb {
-            background: linear-gradient(155deg, rgba(255,255,255,.44), rgba(255,255,255,.12) 45%, rgba(255,255,255,.26));
-            -webkit-backdrop-filter: blur(1.5px) saturate(190%) brightness(1.14) contrast(1.03);
-            backdrop-filter: blur(1.5px) saturate(190%) brightness(1.14) contrast(1.03);
-            border-color: rgba(255,255,255,.85);
-            box-shadow: 0 16px 38px rgba(20,20,28,.26), 0 0 0 1px rgba(0,0,0,.10), inset 0 1.5px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,.65), inset 1px 0 0 rgba(255,255,255,.70), inset -1px 0 0 rgba(255,255,255,.70), inset 0 0 22px rgba(255,255,255,.35);
+            background: linear-gradient(155deg, rgba(255,255,255,.30), rgba(255,255,255,.05) 45%, rgba(255,255,255,.16));
+            -webkit-backdrop-filter: blur(1px) saturate(200%) brightness(1.12) contrast(1.04);
+            backdrop-filter: blur(1px) saturate(200%) brightness(1.12) contrast(1.04);
+            border-color: rgba(255,255,255,.90);
+            box-shadow: 0 16px 38px rgba(20,20,28,.24), 0 0 0 1px rgba(0,0,0,.08), inset 2.5px 0 6px rgba(0,170,255,.55), inset -2.5px 0 6px rgba(255,45,120,.48), inset 0 2px 5px rgba(120,220,255,.45), inset 0 -2px 5px rgba(255,150,210,.40), inset 0 1.5px 0 rgba(255,255,255,1), inset 0 0 22px rgba(255,255,255,.30);
             transition: background .22s ease, box-shadow .22s ease, border-color .22s ease;
         }
 
@@ -692,9 +690,9 @@
             gap: 2px;
             border: 0;
             background: transparent;
-            color: #111114;
+            color: #3a3a3c;
             font-size: 11px;
-            font-weight: 600;
+            font-weight: 500;
             padding: 4px 0;
             border-radius: 999px;
             cursor: pointer;
@@ -704,7 +702,7 @@
         }
 
         .dark-mode .tm-pager-tab {
-            color: #f5f5f7;
+            color: #aeaeb2;
         }
 
         .tm-pager-tab svg {
@@ -719,11 +717,12 @@
         }
 
         .tm-pager-tab.active {
-            color: #007aff;
+            color: #1677ff;
+            font-weight: 600;
         }
 
         .dark-mode .tm-pager-tab.active {
-            color: #0a84ff;
+            color: #4096ff;
         }
 
         .tm-pager-tab.active svg {
