@@ -282,14 +282,16 @@
     const mood = 1 + Math.floor(Math.random() * 9);
     const body = JSON.stringify({ moodStickerId: mood, message: "簽到" });
     const errs = [];
-    for (let i = 0; i < 3; i++) {
+    const delays = [5000, 15000, 30000]; // SSL/HTTP0 退避重试最多 3 次
+    for (let i = 0; i <= 3; i++) {
       const r = await req("PUT", API, cookie, body, appVer);
       if (r.status === 204 || r.status === 200) return { ok: true, errs };
       const j = parse(r.data);
       if (r.status === 406 && j && (String(j.code) === "406000" || /already sign/i.test(j.message || ""))) return { ok: true, already: true, errs };
       // HTTP 0 = 网络层无响应，原因在 err 原文里，必须带上
       errs.push("HTTP " + r.status + (errText(r.err) ? " " + errText(r.err) : "") + (r.data ? " " + String(r.data).slice(0, 500) : ""));
-      if (i < 2) await sleep(2000 * (i + 1)); // 网络失败退避重试 2s/4s
+      if (r.status !== 0 && i >= 2) break;
+      if (i < 3) await sleep(r.status === 0 ? delays[i] : 2000 * (i + 1));
     }
     return { ok: false, errs };
   }
@@ -458,7 +460,7 @@
         if (exp && exp - Date.now() < 2 * 86400000) await withTimeout(refreshToken(acct, list), 11000, false);
         tag = tagOf(acct.id, acct.cookie);
         let r = await req("GET", API, acct.cookie, undefined, acct.appVer);
-        if (r.status === 0) { await sleep(2000); r = await req("GET", API, acct.cookie, undefined, acct.appVer); }
+        for (const d of [5000, 15000, 30000]) { if (r.status !== 0) break; await sleep(d); r = await req("GET", API, acct.cookie, undefined, acct.appVer); }
         if (r.status === 0) throw new Error("网络无响应 HTTP 0" + (errText(r.err) ? " " + errText(r.err) : "") + "（检查代理节点/网络后重跑）");
         if (r.status === 401 && await withTimeout(refreshToken(acct, list), 11000, false)) {
           tag = tagOf(acct.id, acct.cookie);
