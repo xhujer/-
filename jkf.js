@@ -120,13 +120,26 @@
     return out.slice(0, 32);
   }
   let SALT = "";
+  // err 原文（HTTP 0 时 resp 为空，原因只在 err 里）
+  function errText(err) {
+    if (!err) return "";
+    if (typeof err === "string") return err;
+    return err.message || err.error || err.code || JSON.stringify(err);
+  }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // 整体超时兜底：salt/续命卡住不拖死签到
+  function withTimeout(p, ms, fallback) {
+    return Promise.race([Promise.resolve(p).catch(() => fallback), sleep(ms).then(() => fallback)]);
+  }
   function fetchSalt(cookie) {
     return new Promise((resolve) => {
-      $httpClient.get({ url: BASE + "/", headers: { "user-agent": UA, "cookie": cookie || "" }, timeout: 15000 }, (err, resp, data) => {
-        const m = String(data || "").match(/commitShortSha\\?["']?\s*[:=]\s*\\?["']([A-Za-z0-9_-]+)\\?["']/);
-        SALT = m ? expandSalt(m[1]) : "";
-        resolve(SALT);
-      });
+      try {
+        $httpClient.get({ url: BASE + "/", headers: { "user-agent": UA, "cookie": cookie || "" }, timeout: 8000 }, (err, resp, data) => {
+          const m = String(data || "").match(/commitShortSha\\?["']?\s*[:=]\s*\\?["']([A-Za-z0-9_-]+)\\?["']/);
+          SALT = m ? expandSalt(m[1]) : "";
+          resolve(SALT);
+        });
+      } catch (_) { resolve(""); }
     });
   }
   function bodyObj(body) {
@@ -157,10 +170,12 @@
         "cookie": cookie
       };
       if (body) headers["x-signature-body"] = bodySig;
-      const opt = { url, headers, timeout: 30000 };
+      const opt = { url, headers, timeout: 20000 };
       if (body) opt.body = body;
       const fn = method === "PUT" ? $httpClient.put : method === "POST" ? $httpClient.post : $httpClient.get;
-      fn(opt, (err, resp, data) => resolve({ err, status: resp ? resp.status : 0, data: data || "" }));
+      try {
+        fn(opt, (err, resp, data) => resolve({ err, status: resp ? resp.status : 0, data: data || "" }));
+      } catch (e) { resolve({ err: e, status: 0, data: "" }); }
     });
   }
   function parse(data) { try { return JSON.parse(data); } catch (_) { return null; } }
@@ -242,7 +257,7 @@
             "x-grpc-web": "1", "x-user-agent": "grpc-web-javascript/0.1",
             "user-agent": UA, "origin": BASE, "referer": BASE + "/"
           },
-          body: b64EncodeBytes(frame), timeout: 15000
+          body: b64EncodeBytes(frame), timeout: 10000
         }, (err, resp, data) => {
           try {
             if (err || !resp || resp.status < 200 || resp.status >= 300) return resolve(false);
@@ -265,27 +280,26 @@
 
   async function signPut(cookie, appVer) {
     const mood = 1 + Math.floor(Math.random() * 9);
-    const plain = JSON.stringify({ moodStickerId: mood, message: "簽" });
-    const variants = [plain, plain, plain];
+    const body = JSON.stringify({ moodStickerId: mood, message: "簽" });
     const errs = [];
-    for (const body of variants) {
+    for (let i = 0; i < 3; i++) {
       const r = await req("PUT", API, cookie, body, appVer);
       if (r.status === 204 || r.status === 200) return { ok: true, errs };
       const j = parse(r.data);
       if (r.status === 406 && j && (String(j.code) === "406000" || /already sign/i.test(j.message || ""))) return { ok: true, already: true, errs };
-      errs.push("HTTP " + r.status + (r.data ? " " + String(r.data).slice(0, 500) : ""));
-      await sleep(1000);
+      // HTTP 0 = 网络层无响应，原因在 err 原文里，必须带上
+      errs.push("HTTP " + r.status + (errText(r.err) ? " " + errText(r.err) : "") + (r.data ? " " + String(r.data).slice(0, 500) : ""));
+      if (i < 2) await sleep(2000 * (i + 1)); // 网络失败退避重试 2s/4s
     }
     return { ok: false, errs };
   }
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const api = (path) => BASE + "/api" + path;
   async function call(method, path, cookie, body, appVer) {
     const payload = body ? JSON.stringify(body) : undefined;
     const r = await req(method, api(path), cookie, payload, appVer);
     const rj = parse(r.data);
     if (method === "PUT" && path.indexOf("DailySign") >= 0 && r.status === 406 && rj && (String(rj.code) === "406000" || /already sign/i.test(rj.message || ""))) return {};
-    if (r.err || r.status < 200 || r.status >= 300) throw new Error(method + " " + path + " HTTP " + r.status + (r.data ? " " + String(r.data).slice(0, 500) : ""));
+    if (r.err || r.status < 200 || r.status >= 300) throw new Error(method + " " + path + " HTTP " + r.status + (errText(r.err) ? " " + errText(r.err) : "") + (r.data ? " " + String(r.data).slice(0, 500) : ""));
     return parse(r.data) || {};
   }
   const detail = (t) => (t.details && t.details[0]) || {};
@@ -435,16 +449,18 @@
       console.log(msg); notify("捷克论坛签到", "签到失败", msg); done(); return;
     }
     const lines = [];
-    await fetchSalt(list[0] && list[0].cookie);
+    await withTimeout(fetchSalt(list[0] && list[0].cookie), 9000, "");
     for (const acct of list) {
       let tag = tagOf(acct.id, acct.cookie);
       try {
         // expire 不足 2 天先静默续命，失败走原 cookie
         const exp = expireOf(acct.cookie);
-        if (exp && exp - Date.now() < 2 * 86400000) await refreshToken(acct, list);
+        if (exp && exp - Date.now() < 2 * 86400000) await withTimeout(refreshToken(acct, list), 11000, false);
         tag = tagOf(acct.id, acct.cookie);
         let r = await req("GET", API, acct.cookie, undefined, acct.appVer);
-        if (r.status === 401 && await refreshToken(acct, list)) {
+        if (r.status === 0) { await sleep(2000); r = await req("GET", API, acct.cookie, undefined, acct.appVer); }
+        if (r.status === 0) throw new Error("网络无响应 HTTP 0" + (errText(r.err) ? " " + errText(r.err) : "") + "（检查代理节点/网络后重跑）");
+        if (r.status === 401 && await withTimeout(refreshToken(acct, list), 11000, false)) {
           tag = tagOf(acct.id, acct.cookie);
           r = await req("GET", API, acct.cookie, undefined, acct.appVer);
         }

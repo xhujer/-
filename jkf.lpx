@@ -3,7 +3,7 @@
 #!desc=捷克论坛签到+每日任务
 #!author=Ming
 #!date=2027-01-01
-#!version=1.3.1
+#!version=1.3.2
 #!tag=签到,
 
 [Argument]
@@ -14,9 +14,9 @@ cookieCapture = switch,true,tag=获取Cookie
 
 [Script]
 
-http-request ^https:\/\/jkforum\.net\/api\/ script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/jkf.js?v=15, timeout=15, tag=获取cookie, enable={cookieCapture}
+http-request ^https:\/\/jkforum\.net\/api\/ script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/jkf.js?v=16, timeout=15, tag=获取cookie, enable={cookieCapture}
 
-cron {cronInput} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/jkf.js?v=15, timeout=600, tag=每日签到, enable=true
+cron {cronInput} script-path=https://raw.githubusercontent.com/xhujer/-/refs/heads/main/jkf.js?v=16, timeout=600, tag=每日签到, enable=true
 
 [Mitm]
 
