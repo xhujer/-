@@ -38,20 +38,113 @@
   }
   const tagOf = (id, cookie) => { const u = uidOf(cookie); return u ? "UID " + u : "账号"; };
   const APP_VER = "1.0.0.1797925920";
-  const rnd10 = () => { const c = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"; let r = ""; for (let i = 0; i < 10; i++) r += c[Math.floor(Math.random() * c.length)]; return r; };
   const b64 = (str) => { const bin = unescape(encodeURIComponent(str)); const c = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; let o = ""; for (let i = 0; i < bin.length; i += 3) { const a = bin.charCodeAt(i), b = i + 1 < bin.length ? bin.charCodeAt(i + 1) : 0, d = i + 2 < bin.length ? bin.charCodeAt(i + 2) : 0; o += c[a >> 2] + c[((a & 3) << 4) | (b >> 4)] + (i + 1 < bin.length ? c[((b & 15) << 2) | (d >> 6)] : "=") + (i + 2 < bin.length ? c[d & 63] : "="); } return o; };
+  // 签名（扒自主包）：Ml=ohash v1 objectHash 序列化；tu=SHA256(Ml(v)) 后 62 字母表 Base64 式编码截 10
+  function Ml(v) {
+    if (v === null) return "Null";
+    if (v === undefined) return "Undefined";
+    const t = typeof v;
+    if (t === "string") return "string:" + v.length + ":" + v;
+    if (t === "number") return "number:" + String(v);
+    if (t === "boolean") return "bool:" + String(v);
+    if (Array.isArray(v)) return "array:" + v.length + ":" + v.map(Ml).join("");
+    const ks = Object.keys(v).sort();
+    return "object:" + ks.length + ":" + ks.map((k) => Ml(k) + ":" + Ml(v[k]) + ",").join("");
+  }
+  function sha256Bytes(str) {
+    const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+    let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    const bin = unescape(encodeURIComponent(str));
+    const bytes = [];
+    for (let i = 0; i < bin.length; i++) bytes.push(bin.charCodeAt(i));
+    const bitLen = bytes.length * 8;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    for (let i = 7; i >= 0; i--) bytes.push(Math.floor(bitLen / Math.pow(2, i * 8)) & 255);
+    const rr = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let off = 0; off < bytes.length; off += 64) {
+      const w = [];
+      for (let i = 0; i < 16; i++) w[i] = (bytes[off + i * 4] << 24) | (bytes[off + i * 4 + 1] << 16) | (bytes[off + i * 4 + 2] << 8) | bytes[off + i * 4 + 3];
+      for (let i = 16; i < 64; i++) {
+        const s0 = rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        const s1 = rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let i = 0; i < 64; i++) {
+        const S1 = rr(e, 6) ^ rr(e, 11) ^ rr(e, 25);
+        const ch = (e & f) ^ (~e & g);
+        const t1 = (h + S1 + ch + K[i] + w[i]) | 0;
+        const S0 = rr(a, 2) ^ rr(a, 13) ^ rr(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + maj) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      H = [(H[0] + a) | 0, (H[1] + b) | 0, (H[2] + c) | 0, (H[3] + d) | 0, (H[4] + e) | 0, (H[5] + f) | 0, (H[6] + g) | 0, (H[7] + h) | 0];
+    }
+    const out = [];
+    for (const x of H) for (let i = 3; i >= 0; i--) out.push((x >>> (i * 8)) & 255);
+    return out;
+  }
+  function tu(v) {
+    const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    const digest = sha256Bytes(Ml(v));
+    let bits = 0, val = 0, out = "";
+    for (const byte of digest) {
+      val = (val << 8) | byte; bits += 8;
+      while (bits >= 6 && out.length < 10) { bits -= 6; out += alpha[((val >> bits) & 63) % 62]; }
+      if (out.length >= 10) break;
+    }
+    return out;
+  }
+  // expandedSalt：commitShortSha 展开 32 字符（seed=31 倍加 charCode，step=seed%len 或 1，步长循环取字）
+  function expandSalt(sha) {
+    if (!sha) return "";
+    let seed = 0;
+    for (let i = 0; i < sha.length; i++) seed = seed * 31 + sha.charCodeAt(i);
+    const step = (seed % sha.length) || 1;
+    let out = "", idx = 0;
+    while (out.length < 32) { out += sha[idx % sha.length]; idx += step; }
+    return out.slice(0, 32);
+  }
+  let SALT = "";
+  function fetchSalt(cookie) {
+    return new Promise((resolve) => {
+      $httpClient.get({ url: BASE + "/", headers: { "user-agent": UA, "cookie": cookie || "" }, timeout: 15000 }, (err, resp, data) => {
+        const m = String(data || "").match(/commitShortSha\\?["']?\s*[:=]\s*\\?["']([A-Za-z0-9_-]+)\\?["']/);
+        SALT = m ? expandSalt(m[1]) : "";
+        resolve(SALT);
+      });
+    });
+  }
+  function bodyObj(body) {
+    try { return JSON.parse(body); } catch (_) {}
+    try {
+      const c = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+      let bits = 0, val = 0, out = "";
+      for (const ch of String(body).replace(/=+$/, "")) {
+        const i = c.indexOf(ch); if (i < 0) return body;
+        val = (val << 6) | i; bits += 6;
+        if (bits >= 8) { bits -= 8; out += String.fromCharCode((val >> bits) & 255); }
+      }
+      return JSON.parse(decodeURIComponent(escape(out)));
+    } catch (_) { return body; }
+  }
   function req(method, url, cookie, body, appVer) {
     return new Promise((resolve) => {
+      const date = new Date().toISOString();
+      const path = url.replace(/^https?:\/\/[^/]+/, "").split("?")[0];
+      const bodySig = body ? tu(bodyObj(body)) : "";
       const headers = {
         "accept": method === "GET" ? "*/*" : "application/json", "content-type": "application/json",
         "user-agent": UA, "referer": BASE + "/", "origin": BASE,
         "accept-language": "zh-CN,zh-Hans;q=0.9",
         "sec-fetch-site": "same-origin", "sec-fetch-mode": "cors", "sec-fetch-dest": "empty",
         "x-app-version": appVer || APP_VER,
-        "x-signature": rnd10(), "x-signature-date": new Date().toISOString(),
+        "x-signature": tu([path, method, bodySig, date, SALT]), "x-signature-date": date,
         "cookie": cookie
       };
-      if (body) headers["x-signature-body"] = rnd10();
+      if (body) headers["x-signature-body"] = bodySig;
       const opt = { url, headers, timeout: 30000 };
       if (body) opt.body = body;
       const fn = method === "PUT" ? $httpClient.put : method === "POST" ? $httpClient.post : $httpClient.get;
@@ -64,11 +157,9 @@
 
   async function signPut(cookie, appVer) {
     const mood = 1 + Math.floor(Math.random() * 9);
-    const variants = [
+    const variants = [b64(JSON.stringify({ moodStickerId: mood, message: "簽" })),
       b64(JSON.stringify({ moodStickerId: mood, message: "簽" })),
-      b64(JSON.stringify({ moodStickerId: mood, message: "簽到" })),
-      JSON.stringify({ moodStickerId: mood, message: "簽到" })
-    ];
+      b64(JSON.stringify({ moodStickerId: mood, message: "簽" }))];
     const errs = [];
     for (const body of variants) {
       const r = await req("PUT", API, cookie, body, appVer);
@@ -142,7 +233,7 @@
           if (bid && !visited.has(bid)) await call("GET", "/jkf-forum/v1/Board/" + bid, cookie, undefined, appVer);
           if (!visited.size && !bid) throw new Error("没有可用版区");
         } else if (isSign(t)) {
-          await call("PUT", "/jkf-dailysign/v1/DailySign", cookie, { moodStickerId: 1 + Math.floor(Math.random() * 9), message: "簽到" }, appVer);
+          await call("PUT", "/jkf-dailysign/v1/DailySign", cookie, { moodStickerId: 1 + Math.floor(Math.random() * 9), message: "簽" }, appVer);
         } else if (isView(t)) {
           let n = 0; const goal = remain(t);
           for (const a of pool) { if (n >= goal) break; try { await viewOne(a); n++; } catch (_) {} await sleep(200); }
@@ -238,6 +329,7 @@
       console.log(msg); notify("捷克论坛签到", "签到失败", msg); done(); return;
     }
     const lines = [];
+    await fetchSalt(list[0] && list[0].cookie);
     for (const acct of list) {
       const tag = tagOf(acct.id, acct.cookie);
       try {
