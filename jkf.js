@@ -474,9 +474,22 @@
           const gold = credits.find((x) => /金幣|金币|gold/i.test(x.name || ""));
           if (gold) goldLine = "\n金币余额 " + (gold.point ?? "-");
         } catch (_) {}
+        let statLine = "";
+        try {
+          const rank = (await call("GET", "/jkf-dailysign/v1/DailySign/RankingList", acct.cookie, undefined, acct.appVer)).content || {};
+          const stats = (await call("GET", "/jkf-dailysign/v1/DailySign/SignStatistics", acct.cookie, undefined, acct.appVer)).content || {};
+          const parts = [];
+          const personal = rank.personal || {};
+          const mine = (rank.topRankings || []).find((x) => x.memberName && x.memberName === personal.memberName && x.rowNumber);
+          if (mine) parts.push("今日签到排名第 " + mine.rowNumber + " 名");
+          else if (personal.signRankingRate != null) parts.push("签到排名超越 " + personal.signRankingRate + "% 用户");
+          if (stats.todayTotalCount != null) parts.push("今日全站签到 " + stats.todayTotalCount + " 人");
+          if (c.nextLevelDays != null && c.nextTaskName) parts.push("距" + c.nextTaskName + "还差 " + c.nextLevelDays + " 天");
+          if (parts.length) statLine = "\n" + parts.join(" · ");
+        } catch (_) {}
         lines.push(head + (signed ? " 今日已签到" : " 签到成功") +
           "\n本月签到 " + (c.signMonthlyCount ?? "-") + " 天，累计 " + (c.signTotalCount ?? "-") + " 天" +
-          "\n本次金币 " + (c.lastAwardGoldAmount ?? "-") + "，累计金币 " + (c.totalAwardGoldAmount ?? "-") + goldLine);
+          "\n本次金币 " + (c.lastAwardGoldAmount ?? "-") + "，累计金币 " + (c.totalAwardGoldAmount ?? "-") + goldLine + statLine);
         try { lines.push("每日任务：\n" + (await dailyTasks(acct.cookie, acct.appVer)).join("\n")); }
         catch (e) { lines.push("每日任务失败：" + (e.message || e)); }
       } catch (e) {
