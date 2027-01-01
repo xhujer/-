@@ -157,9 +157,8 @@
 
   async function signPut(cookie, appVer) {
     const mood = 1 + Math.floor(Math.random() * 9);
-    const variants = [b64(JSON.stringify({ moodStickerId: mood, message: "簽" })),
-      b64(JSON.stringify({ moodStickerId: mood, message: "簽" })),
-      b64(JSON.stringify({ moodStickerId: mood, message: "簽" }))];
+    const wrapped = JSON.stringify({ signRequest: b64(JSON.stringify({ moodStickerId: mood, message: "簽" })) });
+    const variants = [wrapped, wrapped, wrapped];
     const errs = [];
     for (const body of variants) {
       const r = await req("PUT", API, cookie, body, appVer);
@@ -175,7 +174,7 @@
   const api = (path) => BASE + "/api" + path;
   async function call(method, path, cookie, body, appVer) {
     let payload = body ? JSON.stringify(body) : undefined;
-    if (method === "PUT" && path.indexOf("DailySign") >= 0 && payload) payload = b64(payload);
+    if (method === "PUT" && path.indexOf("DailySign") >= 0 && payload) payload = JSON.stringify({ signRequest: b64(payload) });
     const r = await req(method, api(path), cookie, payload, appVer);
     const rj = parse(r.data);
     if (method === "PUT" && path.indexOf("DailySign") >= 0 && r.status === 406 && rj && (String(rj.code) === "406000" || /already sign/i.test(rj.message || ""))) return {};
