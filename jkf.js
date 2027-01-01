@@ -352,9 +352,17 @@
           }
           if (!ok) throw new Error("签到接口 " + sp.errs.join(" / "));
         }
-        lines.push(tag + (signed ? " 今日已签到" : " 签到成功") +
+        let head = tag, goldLine = "";
+        try {
+          const info = (await call("GET", "/legoin/v1/SignInInformation", acct.cookie, undefined, acct.appVer)).content || {};
+          if (info.name) head = info.name + "（" + tag + "）";
+          const credits = (info.wallet && info.wallet.credits) || [];
+          const gold = credits.find((x) => /金幣|金币|gold/i.test(x.name || ""));
+          if (gold) goldLine = "\n金币余额 " + (gold.point ?? "-");
+        } catch (_) {}
+        lines.push(head + (signed ? " 今日已签到" : " 签到成功") +
           "\n本月签到 " + (c.signMonthlyCount ?? "-") + " 天，累计 " + (c.signTotalCount ?? "-") + " 天" +
-          "\n本次金币 " + (c.lastAwardGoldAmount ?? "-") + "，累计金币 " + (c.totalAwardGoldAmount ?? "-"));
+          "\n本次金币 " + (c.lastAwardGoldAmount ?? "-") + "，累计金币 " + (c.totalAwardGoldAmount ?? "-") + goldLine);
         try { lines.push("每日任务：\n" + (await dailyTasks(acct.cookie, acct.appVer)).join("\n")); }
         catch (e) { lines.push("每日任务失败：" + (e.message || e)); }
       } catch (e) {
