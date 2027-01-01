@@ -3,7 +3,7 @@
   const BASE = "https://jkforum.net";
   const API = BASE + "/api/jkf-dailysign/v1/DailySign";
   const KEY = "jkf_accounts_v1";
-  const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+  const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1";
   let finished = false;
   function done(v) { if (!finished) { finished = true; typeof v === "undefined" ? $done() : $done(v); } }
   function notify(t, s, b) { try { $notification.post(t, s || "", b || ""); } catch (_) {} }
@@ -26,7 +26,7 @@
     return new Promise((resolve) => {
       const headers = {
         "accept": method === "GET" ? "*/*" : "application/json", "content-type": "application/json",
-        "user-agent": UA, "referer": BASE + "/daily-sign", "origin": BASE,
+        "user-agent": UA, "referer": BASE + "/", "origin": BASE,
         "accept-language": "zh-CN,zh-Hans;q=0.9",
         "sec-fetch-site": "same-origin", "sec-fetch-mode": "cors", "sec-fetch-dest": "empty",
         "x-app-version": appVer || APP_VER,
@@ -43,6 +43,23 @@
   function parse(data) { try { return JSON.parse(data); } catch (_) { return null; } }
 
 
+
+  async function signPut(cookie, appVer) {
+    const mood = 1 + Math.floor(Math.random() * 9);
+    const variants = [
+      b64(JSON.stringify({ moodStickerId: mood, message: "簽" })),
+      b64(JSON.stringify({ moodStickerId: mood, message: "簽到" })),
+      JSON.stringify({ moodStickerId: mood, message: "簽到" })
+    ];
+    const errs = [];
+    for (const body of variants) {
+      const r = await req("PUT", API, cookie, body, appVer);
+      if (r.status === 204 || r.status === 200) return { ok: true, errs };
+      errs.push("HTTP " + r.status + (r.data ? " " + String(r.data).slice(0, 80) : ""));
+      await sleep(1000);
+    }
+    return { ok: false, errs };
+  }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const api = (path) => BASE + "/api" + path;
   async function call(method, path, cookie, body, appVer) {
@@ -205,22 +222,19 @@
         let r = await req("GET", API, acct.cookie, undefined, acct.appVer);
         let j = parse(r.data);
         let c = j && j.content ? j.content : {};
+        if (r.status === 401 || r.status === 403) throw new Error("Cookie已失效(HTTP " + r.status + ")，请打开捷克论坛重新抓取");
         const today = new Date().toISOString().slice(0, 10);
         const signed = c.signDate && String(c.signDate).slice(0, 10) >= today;
         if (!signed) {
           // 学扩展版：失败重试、签后复查，未确认签上不算成功
-          let ok = false, lastErr = "";
-          for (let i = 0; i < 3 && !ok; i++) {
-            if (i) await new Promise((res) => setTimeout(res, 2000));
-            const body = b64(JSON.stringify({ moodStickerId: 1 + Math.floor(Math.random() * 9), message: "簽到" }));
-            r = await req("PUT", API, acct.cookie, body, acct.appVer);
-            if (r.status !== 204 && r.status !== 200) { lastErr = "签到接口 HTTP " + r.status + (r.data ? " " + String(r.data).slice(0, 120) : ""); continue; }
+          const sp = await signPut(acct.cookie, acct.appVer);
+          let ok = false;
+          if (sp.ok) {
             r = await req("GET", API, acct.cookie, undefined, acct.appVer);
             j = parse(r.data); c = j && j.content ? j.content : {};
             ok = c.signDate && String(c.signDate).slice(0, 10) >= today;
-            if (!ok) lastErr = "签到后复查未签上";
           }
-          if (!ok) throw new Error(lastErr || "签到失败");
+          if (!ok) throw new Error("签到接口 " + sp.errs.join(" / "));
         }
         lines.push(tag + (signed ? " 今日已签到" : " 签到成功") +
           "\n本月签到 " + (c.signMonthlyCount ?? "-") + " 天，累计 " + (c.signTotalCount ?? "-") + " 天" +
