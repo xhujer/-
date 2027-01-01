@@ -280,7 +280,7 @@
 
   async function signPut(cookie, appVer) {
     const mood = 1 + Math.floor(Math.random() * 9);
-    const body = JSON.stringify({ moodStickerId: mood, message: "簽" });
+    const body = JSON.stringify({ moodStickerId: mood, message: "簽到" });
     const errs = [];
     for (let i = 0; i < 3; i++) {
       const r = await req("PUT", API, cookie, body, appVer);
@@ -353,7 +353,7 @@
           if (bid && !visited.has(bid)) await call("GET", "/jkf-forum/v1/Board/" + bid, cookie, undefined, appVer);
           if (!visited.size && !bid) throw new Error("没有可用版区");
         } else if (isSign(t)) {
-          await call("PUT", "/jkf-dailysign/v1/DailySign", cookie, { moodStickerId: 1 + Math.floor(Math.random() * 9), message: "簽" }, appVer);
+          await call("PUT", "/jkf-dailysign/v1/DailySign", cookie, { moodStickerId: 1 + Math.floor(Math.random() * 9), message: "簽到" }, appVer);
         } else if (isView(t)) {
           let n = 0; const goal = remain(t);
           for (const a of pool) { if (n >= goal) break; try { await viewOne(a); n++; } catch (_) {} await sleep(200); }
@@ -485,7 +485,7 @@
         let head = tag, goldLine = "";
         try {
           const info = (await call("GET", "/legoin/v1/SignInInformation", acct.cookie, undefined, acct.appVer)).content || {};
-          if (info.name) head = info.name + "（" + tag + "）";
+          const nm=(info.name||"").replace(/[\u200b-\u200f\ufeff\s]/g,""); if (nm) head = nm + "（" + tag + "）";
           const credits = (info.wallet && info.wallet.credits) || [];
           const gold = credits.find((x) => /金幣|金币|gold/i.test(x.name || ""));
           if (gold) goldLine = "\n金币余额 " + (gold.point ?? "-");
