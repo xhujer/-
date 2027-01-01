@@ -55,7 +55,9 @@
     for (const body of variants) {
       const r = await req("PUT", API, cookie, body, appVer);
       if (r.status === 204 || r.status === 200) return { ok: true, errs };
-      errs.push("HTTP " + r.status + (r.data ? " " + String(r.data).slice(0, 80) : ""));
+      const j = parse(r.data);
+      if (r.status === 406 && j && (String(j.code) === "406000" || /already sign/i.test(j.message || ""))) return { ok: true, already: true, errs };
+      errs.push("HTTP " + r.status + (r.data ? " " + String(r.data).slice(0, 500) : ""));
       await sleep(1000);
     }
     return { ok: false, errs };
@@ -66,7 +68,9 @@
     let payload = body ? JSON.stringify(body) : undefined;
     if (method === "PUT" && path.indexOf("DailySign") >= 0 && payload) payload = b64(payload);
     const r = await req(method, api(path), cookie, payload, appVer);
-    if (r.err || r.status < 200 || r.status >= 300) throw new Error(method + " " + path + " HTTP " + r.status);
+    const rj = parse(r.data);
+    if (method === "PUT" && path.indexOf("DailySign") >= 0 && r.status === 406 && rj && (String(rj.code) === "406000" || /already sign/i.test(rj.message || ""))) return {};
+    if (r.err || r.status < 200 || r.status >= 300) throw new Error(method + " " + path + " HTTP " + r.status + (r.data ? " " + String(r.data).slice(0, 500) : ""));
     return parse(r.data) || {};
   }
   const detail = (t) => (t.details && t.details[0]) || {};
@@ -223,8 +227,9 @@
         let j = parse(r.data);
         let c = j && j.content ? j.content : {};
         if (r.status === 401 || r.status === 403) throw new Error("Cookie已失效(HTTP " + r.status + ")，请打开捷克论坛重新抓取");
-        const today = new Date().toISOString().slice(0, 10);
-        const signed = c.signDate && String(c.signDate).slice(0, 10) >= today;
+        const now = new Date();
+        const today = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+        let signed = !!(c.signDate && String(c.signDate).slice(0, 10) >= today);
         if (!signed) {
           // 学扩展版：失败重试、签后复查，未确认签上不算成功
           const sp = await signPut(acct.cookie, acct.appVer);
@@ -232,7 +237,8 @@
           if (sp.ok) {
             r = await req("GET", API, acct.cookie, undefined, acct.appVer);
             j = parse(r.data); c = j && j.content ? j.content : {};
-            ok = c.signDate && String(c.signDate).slice(0, 10) >= today;
+            ok = sp.already || (c.signDate && String(c.signDate).slice(0, 10) >= today);
+            if (sp.already) signed = true;
           }
           if (!ok) throw new Error("签到接口 " + sp.errs.join(" / "));
         }
