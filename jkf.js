@@ -38,7 +38,6 @@
   }
   const tagOf = (id, cookie) => { const u = uidOf(cookie); return u ? "UID " + u : "账号"; };
   const APP_VER = "1.0.0.1797925920";
-  const b64 = (str) => { const bin = unescape(encodeURIComponent(str)); const c = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; let o = ""; for (let i = 0; i < bin.length; i += 3) { const a = bin.charCodeAt(i), b = i + 1 < bin.length ? bin.charCodeAt(i + 1) : 0, d = i + 2 < bin.length ? bin.charCodeAt(i + 2) : 0; o += c[a >> 2] + c[((a & 3) << 4) | (b >> 4)] + (i + 1 < bin.length ? c[((b & 15) << 2) | (d >> 6)] : "=") + (i + 2 < bin.length ? c[d & 63] : "="); } return o; };
   // 签名（扒自主包）：Ml=ohash v1 objectHash 序列化；tu=SHA256(Ml(v)) 后 62 字母表 Base64 式编码截 10
   function Ml(v) {
     if (v === null) return "Null";
@@ -157,8 +156,8 @@
 
   async function signPut(cookie, appVer) {
     const mood = 1 + Math.floor(Math.random() * 9);
-    const wrapped = JSON.stringify({ signRequest: b64(JSON.stringify({ moodStickerId: mood, message: "簽" })) });
-    const variants = [wrapped, wrapped, wrapped];
+    const plain = JSON.stringify({ moodStickerId: mood, message: "簽" });
+    const variants = [plain, plain, plain];
     const errs = [];
     for (const body of variants) {
       const r = await req("PUT", API, cookie, body, appVer);
@@ -173,8 +172,7 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const api = (path) => BASE + "/api" + path;
   async function call(method, path, cookie, body, appVer) {
-    let payload = body ? JSON.stringify(body) : undefined;
-    if (method === "PUT" && path.indexOf("DailySign") >= 0 && payload) payload = JSON.stringify({ signRequest: b64(payload) });
+    const payload = body ? JSON.stringify(body) : undefined;
     const r = await req(method, api(path), cookie, payload, appVer);
     const rj = parse(r.data);
     if (method === "PUT" && path.indexOf("DailySign") >= 0 && r.status === 406 && rj && (String(rj.code) === "406000" || /already sign/i.test(rj.message || ""))) return {};
