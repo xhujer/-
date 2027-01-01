@@ -9,7 +9,6 @@
   function notify(t, s, b) { try { $notification.post(t, s || "", b || ""); } catch (_) {} }
   function load() { try { return JSON.parse($persistentStore.read(KEY) || "[]"); } catch (_) { return []; } }
   function save(a) { $persistentStore.write(JSON.stringify(a), KEY); }
-  function mask(s) { s = String(s || ""); return s.length <= 2 ? s : s[0] + "***" + s[s.length - 1]; }
   function header(h, name) {
     const t = name.toLowerCase();
     for (const k of Object.keys(h || {})) if (k.toLowerCase() === t) return h[k];
@@ -37,7 +36,7 @@
       return j && j.uid != null ? String(j.uid) : "";
     } catch (_) { return ""; }
   }
-  const tagOf = (id, cookie) => { const u = uidOf(cookie); return "账号 " + mask(id) + (u ? "（UID " + u + "）" : ""); };
+  const tagOf = (id, cookie) => { const u = uidOf(cookie); return u ? "UID " + u : "账号"; };
   const APP_VER = "1.0.0.1797925920";
   const rnd10 = () => { const c = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"; let r = ""; for (let i = 0; i < 10; i++) r += c[Math.floor(Math.random() * c.length)]; return r; };
   const b64 = (str) => { const bin = unescape(encodeURIComponent(str)); const c = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; let o = ""; for (let i = 0; i < bin.length; i += 3) { const a = bin.charCodeAt(i), b = i + 1 < bin.length ? bin.charCodeAt(i + 1) : 0, d = i + 2 < bin.length ? bin.charCodeAt(i + 2) : 0; o += c[a >> 2] + c[((a & 3) << 4) | (b >> 4)] + (i + 1 < bin.length ? c[((b & 15) << 2) | (d >> 6)] : "=") + (i + 2 < bin.length ? c[d & 63] : "="); } return o; };
