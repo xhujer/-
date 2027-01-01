@@ -2062,7 +2062,7 @@ async function verifySignReward(account, before, signResult) {
       expDelta: experienceDelta(before, snapshot),
       coinDelta: (intOrNull(snapshot.coin) || 0) - (intOrNull(before.coin) || 0) };
   }
-  const deadline = Date.now() + 30000;
+  const deadline = Date.now() + 60000;
   for (;;) {
     const expDelta = experienceDelta(before, snapshot);
     const coinDelta = (intOrNull(snapshot.coin) || 0) - (intOrNull(before.coin) || 0);
@@ -2070,9 +2070,16 @@ async function verifySignReward(account, before, signResult) {
     const coinOk = expectedCoin == null || coinDelta >= expectedCoin;
     if (expOk && coinOk) return { snapshot, credited: true, expectedExp, expectedCoin, expDelta, coinDelta };
     if (Date.now() >= deadline) return { snapshot, credited: false, expectedExp, expectedCoin, expDelta, coinDelta };
-    await sleep(2000);
+    await sleep(3000);
     snapshot = await fetchSnapshot(account);
   }
+}
+
+function parseAward(awardText) {
+  const text = toText(awardText);
+  const coin = text.match(/([+-]?\d+)\s*H币/);
+  const exp = text.match(/([+-]?\d+)\s*经验/);
+  return { coin: coin ? Number(coin[1]) : 0, exp: exp ? Number(exp[1]) : 0 };
 }
 
 async function runAccount(account, index, options, lines) {
@@ -2122,7 +2129,8 @@ async function runAccount(account, index, options, lines) {
       signMessage = "签到收益已到账（H币 +" + signGain + "）";
     }
   }
-  const signRisk = !!(rewardCheck && rewardCheck.credited === false);
+  let signRisk = false;
+  const rewardPending = !!(rewardCheck && rewardCheck.credited === false);
   lines.push((signRisk ? "⚠️ " : signOk ? "✅ " : "❌ ") + "签到：" + (signMessage || "状态未确认"));
   const signLineIndex = lines.length - 1;
   if (rewardCheck) {
@@ -2133,8 +2141,8 @@ async function runAccount(account, index, options, lines) {
       "｜H币 " + fmt(rewardCheck.coinDelta) +
       "（应得 " + (rewardCheck.expectedCoin == null ? "?" : "+" + rewardCheck.expectedCoin) + "）"
     );
-    if (signRisk) {
-      lines.push("⚠️ 签到状态成功但奖励30秒未到账，疑似账号被小黑盒风控，不重复提交，请稍后手动签到或换网络复核");
+    if (rewardPending) {
+      lines.push("⏳ 签到奖励暂未到账，全部任务完成后复核");
     } else if (rewardCheck.credited === true) {
       lines.push("✅ 奖励已到账");
     }
@@ -2143,6 +2151,8 @@ async function runAccount(account, index, options, lines) {
     lines.push("💰 H币：" + coinBefore + " → " + coinAfterSign);
   }
 
+  let taskCoinGain = 0;
+  let taskExpGain = 0;
   const relevant = snapshot.tasks.filter(
     (task) => !isSignTask(task) && isTaskEnabled(task, options)
   );
@@ -2187,6 +2197,9 @@ async function runAccount(account, index, options, lines) {
     snapshot = result.snapshot || (await fetchSnapshot(account));
     const after = findTask(snapshot, taskKey(latest));
     if (result.ok && after && after.state === FINISH_STATE) {
+      const award = parseAward(latest.awardText);
+      taskCoinGain += award.coin;
+      taskExpGain += award.exp;
       lines.push(
         "✅ " +
           after.title +
@@ -2205,6 +2218,32 @@ async function runAccount(account, index, options, lines) {
     if (finalSignTask && finalSignTask.state === FINISH_STATE) {
       signOk = true;
       lines[signLineIndex] = "✅ 签到：已确认签到（服务器在运行期间完成结算）";
+    }
+  }
+  if (rewardPending) {
+    let snap = finalSnapshot;
+    const checkFinal = (sn) => {
+      const expDelta = experienceDelta(beforeSign, sn);
+      const coinDelta = (intOrNull(sn.coin) || 0) - (intOrNull(beforeSign.coin) || 0);
+      const expNet = expDelta == null ? null : expDelta - taskExpGain;
+      const coinNet = coinDelta - taskCoinGain;
+      const expOk = rewardCheck.expectedExp == null || expNet == null || expNet >= rewardCheck.expectedExp;
+      const coinOk = rewardCheck.expectedCoin == null || coinNet >= rewardCheck.expectedCoin;
+      return { ok: expOk && coinOk, expNet, coinNet };
+    };
+    let finalCheck = checkFinal(snap);
+    if (!finalCheck.ok) {
+      await sleep(5000);
+      snap = await fetchSnapshot(account);
+      finalCheck = checkFinal(snap);
+    }
+    const fmt2 = (v) => (v == null ? "无法确认" : "+" + v);
+    if (finalCheck.ok) {
+      lines.push("✅ 签到奖励已到账（延迟到账，任务后复核：经验 " + fmt2(finalCheck.expNet) + "｜H币 " + fmt2(finalCheck.coinNet) + "）");
+    } else {
+      signRisk = true;
+      lines[signLineIndex] = "⚠️ " + lines[signLineIndex].replace(/^✅ /, "");
+      lines.push("⚠️ 签到状态成功但奖励复核仍未到账（经验 " + fmt2(finalCheck.expNet) + "｜H币 " + fmt2(finalCheck.coinNet) + "），疑似账号被小黑盒风控，不重复提交，请稍后手动签到或换网络复核");
     }
   }
   lines.push("💰 当前H币：" + (finalSnapshot.coin || "未知"));
