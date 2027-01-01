@@ -18,23 +18,36 @@
     const m = String(cookie || "").match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
     return m ? m[1] : "";
   }
-  // UID 在 jkf-ap-pot 的 JWT payload 里（扩展版同法），取不到返回 ""
-  function uidOf(cookie) {
+  // jkf-ap-pot 是 JWT，payload 里有 uid/expire（扩展版同法），取不到返回 null
+  function jwtPayload(jwt) {
     try {
-      let pot = cookieVal(cookie, "jkf-ap-pot");
-      try { pot = decodeURIComponent(pot); } catch (_) {}
-      const seg = pot.split(".")[1];
-      if (!seg) return "";
+      const seg = String(jwt || "").split(".")[1];
+      if (!seg) return null;
       const c = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
       let bits = 0, val = 0, out = "";
       for (const ch of seg.replace(/=+$/, "")) {
-        const i = c.indexOf(ch); if (i < 0) return "";
+        const i = c.indexOf(ch); if (i < 0) return null;
         val = (val << 6) | i; bits += 6;
         if (bits >= 8) { bits -= 8; out += String.fromCharCode((val >> bits) & 255); }
       }
-      const j = JSON.parse(decodeURIComponent(escape(out)));
-      return j && j.uid != null ? String(j.uid) : "";
-    } catch (_) { return ""; }
+      return JSON.parse(decodeURIComponent(escape(out)));
+    } catch (_) { return null; }
+  }
+  function potOf(cookie) {
+    let pot = cookieVal(cookie, "jkf-ap-pot");
+    try { pot = decodeURIComponent(pot); } catch (_) {}
+    return pot;
+  }
+  function uidOf(cookie) {
+    const j = jwtPayload(potOf(cookie));
+    return j && j.uid != null ? String(j.uid) : "";
+  }
+  // JWT 到期时间（毫秒），expire/exp 秒或毫秒都认，取不到返回 0
+  function expireOf(cookie) {
+    const j = jwtPayload(potOf(cookie));
+    const v = j ? Number(j.expire != null ? j.expire : j.exp) : 0;
+    if (!v || !isFinite(v)) return 0;
+    return v > 1e12 ? v : v * 1000;
   }
   const tagOf = (id, cookie) => { const u = uidOf(cookie); return u ? "UID " + u : "账号"; };
   const APP_VER = "1.0.0.1797925920";
@@ -151,6 +164,102 @@
     });
   }
   function parse(data) { try { return JSON.parse(data); } catch (_) { return null; } }
+
+  // cookie 静默续命：gRPC-Web AccessToken 换新 JWT，失败静默走原 cookie
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  function b64EncodeBytes(bytes) {
+    let out = "";
+    for (let i = 0; i < bytes.length; i += 3) {
+      const a = bytes[i], b = bytes[i + 1], c = bytes[i + 2];
+      out += B64[a >> 2] + B64[((a & 3) << 4) | ((b || 0) >> 4)] +
+        (b == null ? "=" : B64[((b & 15) << 2) | ((c || 0) >> 6)]) +
+        (c == null ? "=" : B64[c & 63]);
+    }
+    return out;
+  }
+  function b64DecodeBytes(str) {
+    const s = String(str || "").replace(/[^A-Za-z0-9+/=]/g, "");
+    const out = [];
+    let bits = 0, val = 0;
+    for (const ch of s.replace(/=+$/, "")) {
+      const i = B64.indexOf(ch); if (i < 0) break;
+      val = (val << 6) | i; bits += 6;
+      if (bits >= 8) { bits -= 8; out.push((val >> bits) & 255); }
+    }
+    return out;
+  }
+  function varintBytes(n) {
+    const out = [];
+    let v = n;
+    do { let b = v % 128; v = Math.floor(v / 128); if (v) b |= 128; out.push(b); } while (v);
+    return out;
+  }
+  // 解析 gRPC-Web 帧，取 protobuf field2 的新 JWT
+  function parseAccessTokenResp(data) {
+    const bytes = b64DecodeBytes(data);
+    let off = 0;
+    while (off + 5 <= bytes.length) {
+      const flag = bytes[off];
+      const len = bytes[off + 1] * 16777216 + bytes[off + 2] * 65536 + bytes[off + 3] * 256 + bytes[off + 4];
+      off += 5;
+      if (off + len > bytes.length) break;
+      const payload = bytes.slice(off, off + len);
+      off += len;
+      if (flag & 128) continue; // trailer 帧
+      let p = 0;
+      while (p < payload.length) {
+        let tag = 0, shift = 0;
+        while (p < payload.length) { const b = payload[p++]; tag += (b & 127) * Math.pow(2, shift); shift += 7; if (!(b & 128)) break; }
+        const field = Math.floor(tag / 8), wire = tag % 8;
+        if (wire === 2) {
+          let flen = 0; shift = 0;
+          while (p < payload.length) { const b = payload[p++]; flen += (b & 127) * Math.pow(2, shift); shift += 7; if (!(b & 128)) break; }
+          const val = payload.slice(p, p + flen); p += flen;
+          if (field === 2) return val.map((b) => String.fromCharCode(b)).join("");
+        } else if (wire === 0) {
+          while (p < payload.length && (payload[p++] & 128)) {}
+        } else if (wire === 1) p += 8;
+        else if (wire === 5) p += 4;
+        else break;
+      }
+    }
+    return "";
+  }
+  function refreshToken(acct, list) {
+    return new Promise((resolve) => {
+      try {
+        const pot = potOf(acct.cookie);
+        const exp = expireOf(acct.cookie);
+        if (!pot || !exp || exp <= Date.now()) return resolve(false); // 已过期换不了
+        const jwtBytes = [];
+        for (let i = 0; i < pot.length; i++) jwtBytes.push(pot.charCodeAt(i) & 255);
+        const proto = [0x0a].concat(varintBytes(jwtBytes.length), jwtBytes); // field1 = JWT
+        const frame = [0, (proto.length >>> 24) & 255, (proto.length >>> 16) & 255, (proto.length >>> 8) & 255, proto.length & 255].concat(proto);
+        $httpClient.post({
+          url: "https://gapi-web.pan-legacy.hare200.com/pan.general.member.MemberServiceV2/AccessToken",
+          headers: {
+            "content-type": "application/grpc-web-text", "accept": "application/grpc-web-text",
+            "x-grpc-web": "1", "x-user-agent": "grpc-web-javascript/0.1",
+            "user-agent": UA, "origin": BASE, "referer": BASE + "/"
+          },
+          body: b64EncodeBytes(frame), timeout: 15000
+        }, (err, resp, data) => {
+          try {
+            if (err || !resp || resp.status < 200 || resp.status >= 300) return resolve(false);
+            const newJwt = parseAccessTokenResp(data);
+            if (!newJwt) return resolve(false);
+            const oldUid = uidOf(acct.cookie);
+            const newPayload = jwtPayload(newJwt);
+            if (!oldUid || !newPayload || String(newPayload.uid) !== oldUid) return resolve(false);
+            acct.cookie = String(acct.cookie).replace(/(jkf-ap-pot=)[^;]*/, "$1" + newJwt);
+            acct.id = newJwt.slice(-8);
+            save(list);
+            resolve(true);
+          } catch (_) { resolve(false); }
+        });
+      } catch (_) { resolve(false); }
+    });
+  }
 
 
 
@@ -328,9 +437,17 @@
     const lines = [];
     await fetchSalt(list[0] && list[0].cookie);
     for (const acct of list) {
-      const tag = tagOf(acct.id, acct.cookie);
+      let tag = tagOf(acct.id, acct.cookie);
       try {
+        // expire 不足 2 天先静默续命，失败走原 cookie
+        const exp = expireOf(acct.cookie);
+        if (exp && exp - Date.now() < 2 * 86400000) await refreshToken(acct, list);
+        tag = tagOf(acct.id, acct.cookie);
         let r = await req("GET", API, acct.cookie, undefined, acct.appVer);
+        if (r.status === 401 && await refreshToken(acct, list)) {
+          tag = tagOf(acct.id, acct.cookie);
+          r = await req("GET", API, acct.cookie, undefined, acct.appVer);
+        }
         let j = parse(r.data);
         let c = j && j.content ? j.content : {};
         if (r.status === 401 || r.status === 403) throw new Error("Cookie已失效(HTTP " + r.status + ")，请打开捷克论坛重新抓取");
