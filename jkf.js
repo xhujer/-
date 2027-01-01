@@ -19,6 +19,25 @@
     const m = String(cookie || "").match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
     return m ? m[1] : "";
   }
+  // UID 在 jkf-ap-pot 的 JWT payload 里（扩展版同法），取不到返回 ""
+  function uidOf(cookie) {
+    try {
+      let pot = cookieVal(cookie, "jkf-ap-pot");
+      try { pot = decodeURIComponent(pot); } catch (_) {}
+      const seg = pot.split(".")[1];
+      if (!seg) return "";
+      const c = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+      let bits = 0, val = 0, out = "";
+      for (const ch of seg.replace(/=+$/, "")) {
+        const i = c.indexOf(ch); if (i < 0) return "";
+        val = (val << 6) | i; bits += 6;
+        if (bits >= 8) { bits -= 8; out += String.fromCharCode((val >> bits) & 255); }
+      }
+      const j = JSON.parse(decodeURIComponent(escape(out)));
+      return j && j.uid != null ? String(j.uid) : "";
+    } catch (_) { return ""; }
+  }
+  const tagOf = (id, cookie) => { const u = uidOf(cookie); return "账号 " + mask(id) + (u ? "（UID " + u + "）" : ""); };
   const APP_VER = "1.0.0.1797925920";
   const rnd10 = () => { const c = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"; let r = ""; for (let i = 0; i < 10; i++) r += c[Math.floor(Math.random() * c.length)]; return r; };
   const b64 = (str) => { const bin = unescape(encodeURIComponent(str)); const c = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; let o = ""; for (let i = 0; i < bin.length; i += 3) { const a = bin.charCodeAt(i), b = i + 1 < bin.length ? bin.charCodeAt(i + 1) : 0, d = i + 2 < bin.length ? bin.charCodeAt(i + 2) : 0; o += c[a >> 2] + c[((a & 3) << 4) | (b >> 4)] + (i + 1 < bin.length ? c[((b & 15) << 2) | (d >> 6)] : "=") + (i + 2 < bin.length ? c[d & 63] : "="); } return o; };
@@ -203,7 +222,7 @@
       } else {
         list.push({ id, cookie, appVer: appVer || APP_VER });
         save(list);
-        const msg = "账号 " + mask(id) + " 已记录";
+        const msg = tagOf(id, cookie) + " 已记录";
         console.log(msg);
         notify("捷克论坛签到", "获取Cookie成功", msg);
       }
@@ -221,7 +240,7 @@
     }
     const lines = [];
     for (const acct of list) {
-      const tag = "账号 " + mask(acct.id);
+      const tag = tagOf(acct.id, acct.cookie);
       try {
         let r = await req("GET", API, acct.cookie, undefined, acct.appVer);
         let j = parse(r.data);
